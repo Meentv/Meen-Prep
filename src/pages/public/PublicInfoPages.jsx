@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, ChevronDown, Send, ShieldCheck } from 'lucide-react';
 import { OFFICIAL_PORTALS, NUC_TOTALS } from '../../constants/appConfig';
 import { VERIFIED_NEWS, FAQS, JAMB_GUIDES, LEARNING_RESOURCES } from '../../data/newsAndGuides';
+import { fetchPublishedNews } from '../../services/meenprepService';
 import { VerificationBadge } from '../../components/ui/Badges';
 import { useApp } from '../../contexts/AppContext';
 
@@ -85,12 +86,43 @@ export function HowItWorksPage() {
 }
 
 export function PublicNewsPage() {
+  // Demo Mode shows the curated starter feed; once Supabase is configured the page
+  // switches to published rows from news_articles (honest empty state if none seeded).
+  const [news, setNews] = useState(VERIFIED_NEWS);
+  const [dataSource, setDataSource] = useState('demo');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPublishedNews().then(({ data, source }) => {
+      if (cancelled) return;
+      if (source === 'supabase') {
+        setNews(data ?? []);
+        setDataSource('supabase');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6">
       <h1 className="font-display text-3xl font-extrabold text-[#111815]">Verified JAMB & Admission News</h1>
-      <p className="mt-2 text-sm text-[#506058]">Manually curated with source organisations and check dates. No fabricated headlines.</p>
+      <p className="mt-2 text-sm text-[#506058]">
+        {dataSource === 'supabase'
+          ? 'Published from the MEENPrep news desk with source organisations and check dates.'
+          : 'Manually curated with source organisations and check dates. No fabricated headlines.'}
+      </p>
       <div className="mt-8 space-y-4">
-        {VERIFIED_NEWS.map((n) => (
+        {news.length === 0 && dataSource === 'supabase' && (
+          <div className="surface-card p-8 text-center">
+            <p className="font-display text-base font-bold text-[#111815]">No published articles yet</p>
+            <p className="mt-1 text-sm text-[#506058]">
+              The news desk is empty. Articles are published through the Admin News manager after editorial review.
+            </p>
+          </div>
+        )}
+        {news.map((n) => (
           <article key={n.id} className="surface-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#506058] uppercase">{n.category} · {n.admissionYear}</span>

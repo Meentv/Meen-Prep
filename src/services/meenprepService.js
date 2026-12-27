@@ -59,7 +59,7 @@ export async function fetchInstitutions() {
   if (!isSupabaseConfigured || !supabase) return { data: INSTITUTIONS, source: 'demo' };
   const { data, error } = await supabase.from('institutions').select('*').eq('is_published', true).order('name');
   if (error) return { data: INSTITUTIONS, error: error.message, source: 'fallback' };
-  return { data, source: 'supabase' };
+  return { data: (data ?? []).map(normalizeInstitutionRow), source: 'supabase' };
 }
 
 export async function fetchPublishedNews() {
@@ -70,7 +70,64 @@ export async function fetchPublishedNews() {
     .eq('status', 'published')
     .order('published_date', { ascending: false });
   if (error) return { data: VERIFIED_NEWS, error: error.message, source: 'fallback' };
-  return { data, source: 'supabase' };
+  return { data: (data ?? []).map(normalizeNewsRow), source: 'supabase' };
+}
+
+// === Row normalizers: DB snake_case rows -> the camelCase shapes the UI already renders.
+// Fields that live in related tables (courses, cut-offs, topic notes) are empty/neutral
+// until those tables are seeded — never invented client-side.
+
+const INSTITUTION_TYPE_LABELS = {
+  federal_university: 'Federal University',
+  state_university: 'State University',
+  private_university: 'Private University',
+  federal_polytechnic: 'Federal Polytechnic',
+  state_polytechnic: 'State Polytechnic',
+  private_polytechnic: 'Private Polytechnic',
+  college_of_education: 'College of Education',
+  iei: 'Innovation Enterprise Institution',
+};
+
+function toDateStr(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString().slice(0, 10);
+}
+
+export function normalizeInstitutionRow(row) {
+  return {
+    id: row.slug || row.id,
+    name: row.name,
+    shortName: row.short_name || '',
+    type: INSTITUTION_TYPE_LABELS[row.institution_type] || row.institution_type,
+    state: row.state,
+    city: row.city || '',
+    website: row.official_website || '',
+    admissionPortal: row.admission_portal || row.official_website || '',
+    minUtmeHistorical: null, // from cut_off_marks once seeded
+    screeningNote: row.summary || '',
+    courses: [], // from institution_courses once seeded
+    verificationStatus: row.verification_status,
+    lastVerified: toDateStr(row.last_verified_at),
+  };
+}
+
+export function normalizeNewsRow(row) {
+  return {
+    id: row.slug || row.id,
+    title: row.title,
+    category: row.category,
+    publishedDate: toDateStr(row.published_date) || '',
+    lastVerified: toDateStr(row.last_verified_at) || '',
+    admissionYear: row.admission_year || '',
+    sourceOrg: row.source_organisation,
+    officialUrl: row.official_url || '#',
+    verificationStatus: row.verification_status,
+    isFeatured: row.is_featured ?? false,
+    summary: row.summary,
+    body: row.body_markdown,
+  };
 }
 
 export async function getSignedResourceUrl(storagePath, expiresInSeconds = 300) {

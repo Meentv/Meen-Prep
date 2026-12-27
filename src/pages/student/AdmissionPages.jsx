@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Search, Bookmark, BookmarkCheck, CheckCircle2, XCircle, Info } from 'lucide-react';
 import { INSTITUTIONS, COURSE_COMBINATIONS, NIGERIAN_STATES } from '../../data/institutions';
 import { NUC_TOTALS } from '../../constants/appConfig';
 import { SUBJECTS } from '../../data/subjects';
 import { evaluateAdmissionMatch } from '../../utils/scoring';
+import { fetchInstitutions } from '../../services/meenprepService';
 import { VerificationBadge } from '../../components/ui/Badges';
 import { useApp } from '../../contexts/AppContext';
 
@@ -13,11 +14,29 @@ export function InstitutionDirectoryPage() {
   const [typeFilter, setTypeFilter] = useState('All');
   const [stateFilter, setStateFilter] = useState('All States');
   const [compareIds, setCompareIds] = useState([]);
+  // Demo Mode shows the curated starter directory; once Supabase is configured the page
+  // switches to published institutions rows (honest empty state if none seeded).
+  const [institutions, setInstitutions] = useState(INSTITUTIONS);
+  const [dataSource, setDataSource] = useState('demo');
 
-  const types = ['All', ...Array.from(new Set(INSTITUTIONS.map((i) => i.type)))];
+  useEffect(() => {
+    let cancelled = false;
+    fetchInstitutions().then(({ data, source }) => {
+      if (cancelled) return;
+      if (source === 'supabase') {
+        setInstitutions(data ?? []);
+        setDataSource('supabase');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const types = ['All', ...Array.from(new Set(institutions.map((i) => i.type)))];
 
   const filtered = useMemo(() => {
-    return INSTITUTIONS.filter((i) => {
+    return institutions.filter((i) => {
       if (typeFilter !== 'All' && i.type !== typeFilter) return false;
       if (stateFilter !== 'All States' && i.state !== stateFilter) return false;
       if (query.trim()) {
@@ -25,12 +44,12 @@ export function InstitutionDirectoryPage() {
         return (
           i.name.toLowerCase().includes(q) ||
           i.shortName.toLowerCase().includes(q) ||
-          i.courses.some((c) => c.toLowerCase().includes(q))
+          (i.courses ?? []).some((c) => c.toLowerCase().includes(q))
         );
       }
       return true;
     });
-  }, [query, typeFilter, stateFilter]);
+  }, [query, typeFilter, stateFilter, institutions]);
 
   const toggleCompare = (id) => {
     setCompareIds((prev) =>
@@ -38,14 +57,19 @@ export function InstitutionDirectoryPage() {
     );
   };
 
-  const compareList = INSTITUTIONS.filter((i) => compareIds.includes(i.id));
+  const compareList = institutions.filter((i) => compareIds.includes(i.id));
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-extrabold text-[#111815]">Nigerian Institution Directory</h1>
         <p className="mt-1 text-sm text-[#506058]">
-          Showing <strong>{INSTITUTIONS.length} verified starter profiles</strong>. NUC officially lists <strong>{NUC_TOTALS.total} universities</strong> ({NUC_TOTALS.federal} Federal, {NUC_TOTALS.state} State, {NUC_TOTALS.private} Private) — full nationwide import is tracked in <code>research/research-gaps.md</code>.
+          {dataSource === 'supabase' ? (
+            <>Showing <strong>{institutions.length} published institutions</strong> from the MEENPrep directory.</>
+          ) : (
+            <>Showing <strong>{institutions.length} verified starter profiles</strong>.</>
+          )}{' '}
+          NUC officially lists <strong>{NUC_TOTALS.total} universities</strong> ({NUC_TOTALS.federal} Federal, {NUC_TOTALS.state} State, {NUC_TOTALS.private} Private) — full nationwide import is tracked in <code>research/research-gaps.md</code>.
         </p>
       </div>
 
@@ -95,6 +119,15 @@ export function InstitutionDirectoryPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {institutions.length === 0 && dataSource === 'supabase' && (
+        <div className="surface-card p-8 text-center">
+          <p className="font-display text-base font-bold text-[#111815]">No published institutions yet</p>
+          <p className="mt-1 text-sm text-[#506058]">
+            The directory is empty. Institutions are published through the Admin Institutions manager after verification.
+          </p>
         </div>
       )}
 
