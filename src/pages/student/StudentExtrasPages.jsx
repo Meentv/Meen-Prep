@@ -1,22 +1,53 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, CheckCircle2, Circle, Bookmark } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { SUBJECTS_MAP } from '../../data/subjects';
 import { INSTITUTIONS, COURSE_COMBINATIONS } from '../../data/institutions';
+import { fetchSubjects } from '../../services/meenprepService';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function StudyPlannerPage() {
-  const { studyTasks, selectedSubjects, addStudyTask, toggleStudyTask, deleteStudyTask } = useApp();
+  const { studyTasks, selectedSubjects, addStudyTask, toggleStudyTask, deleteStudyTask, user, isSupabaseConfigured } = useApp();
+  const serverMode = Boolean(isSupabaseConfigured && user && !user.isDemo);
+
+  const [serverSubjects, setServerSubjects] = useState([]);
+  const [subjectsLoading, setSubjectsLoading] = useState(false);
   const [title, setTitle] = useState('');
   const [day, setDay] = useState('Mon');
   const [subjectId, setSubjectId] = useState(selectedSubjects[0] || 'english-language');
   const minutes = 45;
 
-  const handleAdd = (e) => {
+  useEffect(() => {
+    if (!serverMode) return;
+    let cancelled = false;
+    setSubjectsLoading(true);
+    fetchSubjects().then(({ data }) => {
+      if (cancelled) return;
+      const subjects = data ?? [];
+      setServerSubjects(subjects);
+      setSubjectId((curr) => subjects.some((s) => s.id === curr) ? curr : subjects[0]?.id || '');
+      setSubjectsLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [serverMode]);
+
+  const subjectName = (id) =>
+    serverMode
+      ? serverSubjects.find((s) => s.id === id)?.name || 'General'
+      : SUBJECTS_MAP[id]?.name || id;
+
+  const handleAdd = async (e) => {
     e.preventDefault();
     if (!title.trim()) return;
-    addStudyTask({ title: title.trim(), day, subjectId, minutes: Number(minutes) || 30 });
+    await addStudyTask({
+      title: title.trim(),
+      day,
+      subjectId: serverMode ? (subjectId || null) : subjectId,
+      minutes: Number(minutes) || 30,
+    });
     setTitle('');
   };
 
@@ -42,7 +73,15 @@ export function StudyPlannerPage() {
           className="rounded-lg border border-[#D7DDD9] px-3 py-2 text-sm sm:col-span-5"
         />
         <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border border-[#D7DDD9] px-3 py-2 text-sm sm:col-span-3">
-          {selectedSubjects.map((id) => <option key={id} value={id}>{SUBJECTS_MAP[id]?.name || id}</option>)}
+          {subjectsLoading && serverMode ? (
+            <option>Loading subjects…</option>
+          ) : (
+            (serverMode ? serverSubjects : selectedSubjects).map((s) => (
+              <option key={serverMode ? s.id : s} value={serverMode ? s.id : s}>
+                {serverMode ? s.name : SUBJECTS_MAP[s]?.name || s}
+              </option>
+            ))
+          )}
         </select>
         <select value={day} onChange={(e) => setDay(e.target.value)} className="rounded-lg border border-[#D7DDD9] px-2 py-2 text-sm sm:col-span-2">
           {DAYS.map((d) => <option key={d}>{d}</option>)}
@@ -59,7 +98,7 @@ export function StudyPlannerPage() {
               {t.done ? <CheckCircle2 className="h-5 w-5 shrink-0 text-[#0B5D3B]" /> : <Circle className="h-5 w-5 shrink-0 text-[#9AA59F]" />}
               <div>
                 <p className={`text-sm font-medium ${t.done ? 'line-through text-[#506058]' : 'text-[#111815]'}`}>{t.title}</p>
-                <p className="text-[11px] text-[#506058]">{t.day} · {SUBJECTS_MAP[t.subjectId]?.name || t.subjectId} · {t.minutes} mins</p>
+                <p className="text-[11px] text-[#506058]">{t.day} · {subjectName(t.subjectId)} · {t.minutes} mins</p>
               </div>
             </button>
             <button type="button" onClick={() => deleteStudyTask(t.id)} className="rounded p-1.5 text-[#506058] hover:bg-red-50 hover:text-red-700" aria-label="Delete task">

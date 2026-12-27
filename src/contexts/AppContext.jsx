@@ -1,7 +1,18 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  fetchUserBookmarks,
+  createBookmark,
+  deleteBookmark,
+  fetchUserStudyTasks,
+  createStudyTask,
+  updateStudyTask,
+  deleteStudyTaskDb,
+} from '../services/meenprepService';
 
 const STORAGE_KEY = 'meenprep_demo_state_v1';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const defaultState = {
   user: null, // { id, fullName, email, targetExamYear, preferredInstitution, preferredCourse, isDemo }
@@ -35,6 +46,28 @@ export function AppProvider({ children }) {
   const [state, setState] = useState(loadState);
   const [toast, setToast] = useState(null);
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
+
+  // Server mode: Supabase configured AND a real (non-demo) account is signed in.
+  const serverMode = Boolean(isSupabaseConfigured && state.user && !state.user.isDemo);
+
+  // Hydrate bookmarks & study tasks from Supabase for real accounts (DB is the source of truth).
+  useEffect(() => {
+    if (!serverMode) return;
+    let cancelled = false;
+    (async () => {
+      const [bm, tasks] = await Promise.all([fetchUserBookmarks(), fetchUserStudyTasks()]);
+      if (cancelled) return;
+      setState((prev) => {
+        const next = { ...prev };
+        if (bm.source === 'supabase' && !bm.error) next.bookmarks = bm.data ?? [];
+        if (tasks.source === 'supabase' && !tasks.error) next.studyTasks = tasks.data ?? [];
+        return next;
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [serverMode]);
 
   useEffect(() => {
     try {
@@ -176,15 +209,26 @@ export function AppProvider({ children }) {
   }, [notify]);
 
   const toggleBookmark = useCallback((item) => {
+    const exists = state.bookmarks.some((b) => b.type === item.type && b.id === item.id);
     setState((prev) => {
-      const exists = prev.bookmarks.some((b) => b.type === item.type && b.id === item.id);
-      const next = exists
+      const already = prev.bookmarks.some((b) => b.type === item.type && b.id === item.id);
+      const next = already
         ? prev.bookmarks.filter((b) => !(b.type === item.type && b.id === item.id))
         : [{ ...item, savedAt: new Date().toISOString() }, ...prev.bookmarks];
-      notify(exists ? 'Removed from bookmarks.' : 'Saved to bookmarks.');
+      notify(already ? 'Removed from bookmarks.' : 'Saved to bookmarks.');
       return { ...prev, bookmarks: next };
     });
-  }, [notify]);
+    if (serverMode) {
+      (async () => {
+        try {
+          if (exists) await deleteBookmark(item.type, String(item.id));
+          else await createBookmark({ entityType: item.type, entityId: String(item.id), titleSnapshot: item.title || '' });
+        } catch (err) {
+          notify(`Bookmark sync failed: ${err.message}`, 'error');
+        }
+      })();
+    }
+  }, [serverMode, state.bookmarks, notify]);
 
   const isBookmarked = useCallback(
     (type, id) => state.bookmarks.some((b) => b.type === type && b.id === id),
@@ -208,27 +252,56 @@ export function AppProvider({ children }) {
     }));
   }, []);
 
-  const addStudyTask = useCallback((task) => {
+  const addStudyTask = useCallback(async (task) => {
+    if (serverMode) {
+      try {
+        const created = await createStudyTask({
+          title: task.title,
+          dayOfWeek: task.day,
+          subjectId: task.subjectId || null,
+          durationMinutes: task.minutes,
+        });
+        setState((prev) => ({ ...prev, studyTasks: [created, ...prev.studyTasks] }));
+        notify('Study task added.');
+      } catch (err) {
+        notify(`Could not add study task: ${err.message}`, 'error');
+      }
+      return;
+    }
     setState((prev) => ({
       ...prev,
       studyTasks: [{ ...task, id: `t-${Date.now()}`, done: false }, ...prev.studyTasks],
     }));
     notify('Study task added.');
-  }, [notify]);
+  }, [serverMode, notify]);
 
   const toggleStudyTask = useCallback((taskId) => {
     setState((prev) => ({
       ...prev,
       studyTasks: prev.studyTasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)),
     }));
-  }, []);
+    if (serverMode && UUID_RE.test(String(taskId))) {
+      const task = state.studyTasks.find((t) => t.id === taskId);
+      const nextDone = !task?.done;
+      updateStudyTask(taskId, { isCompleted: nextDone }).catch((err) => {
+        notify(`Could not update task: ${err.message}`, 'error');
+        setState((prev) => ({
+          ...prev,
+          studyTasks: prev.studyTasks.map((t) => (t.id === taskId ? { ...t, done: !nextDone } : t)),
+        }));
+      });
+    }
+  }, [serverMode, state.studyTasks, notify]);
 
   const deleteStudyTask = useCallback((taskId) => {
     setState((prev) => ({
       ...prev,
       studyTasks: prev.studyTasks.filter((t) => t.id !== taskId),
     }));
-  }, []);
+    if (serverMode && UUID_RE.test(String(taskId))) {
+      deleteStudyTaskDb(taskId).catch((err) => notify(`Could not delete task: ${err.message}`, 'error'));
+    }
+  }, [serverMode, notify]);
 
   const submitFeedback = useCallback((item) => {
     setState((prev) => ({

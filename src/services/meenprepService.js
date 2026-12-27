@@ -107,6 +107,108 @@ export async function submitCbtAttemptServer(attemptId, answers) {
   return data;
 }
 
+export async function fetchUserBookmarks() {
+  if (!isSupabaseConfigured || !supabase) return { data: [], source: 'demo' };
+  const { data, error } = await supabase
+    .from('bookmarks')
+    .select('entity_type, entity_id, title_snapshot, created_at')
+    .order('created_at', { ascending: false });
+  if (error) return { data: [], error: error.message, source: 'supabase' };
+  return {
+    data: (data ?? []).map((b) => ({
+      type: b.entity_type,
+      id: b.entity_id,
+      title: b.title_snapshot || '',
+      savedAt: b.created_at,
+    })),
+    source: 'supabase',
+  };
+}
+
+export async function createBookmark({ entityType, entityId, titleSnapshot }) {
+  if (!isSupabaseConfigured || !supabase) throw new Error('Bookmark sync requires Supabase.');
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in required for bookmark sync.');
+  const { error } = await supabase
+    .from('bookmarks')
+    .upsert(
+      { user_id: user.id, entity_type: entityType, entity_id: entityId, title_snapshot: titleSnapshot },
+      { onConflict: 'user_id,entity_type,entity_id' }
+    );
+  if (error) throw error;
+}
+
+export async function deleteBookmark(entityType, entityId) {
+  if (!isSupabaseConfigured || !supabase) throw new Error('Bookmark sync requires Supabase.');
+  const { error } = await supabase
+    .from('bookmarks')
+    .delete()
+    .eq('entity_type', entityType)
+    .eq('entity_id', entityId);
+  if (error) throw error;
+}
+
+export async function fetchUserStudyTasks() {
+  if (!isSupabaseConfigured || !supabase) return { data: [], source: 'demo' };
+  const { data, error } = await supabase
+    .from('study_tasks')
+    .select('id, subject_id, title, day_of_week, duration_minutes, is_completed')
+    .order('created_at', { ascending: false });
+  if (error) return { data: [], error: error.message, source: 'supabase' };
+  return {
+    data: (data ?? []).map((t) => ({
+      id: t.id,
+      subjectId: t.subject_id,
+      title: t.title,
+      day: t.day_of_week,
+      minutes: t.duration_minutes,
+      done: t.is_completed,
+    })),
+    source: 'supabase',
+  };
+}
+
+export async function createStudyTask({ title, dayOfWeek, subjectId, durationMinutes }) {
+  if (!isSupabaseConfigured || !supabase) throw new Error('Study task sync requires Supabase.');
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in required for study task sync.');
+  const { data, error } = await supabase
+    .from('study_tasks')
+    .insert({
+      user_id: user.id,
+      title,
+      day_of_week: dayOfWeek,
+      subject_id: subjectId,
+      duration_minutes: durationMinutes,
+    })
+    .select('id, subject_id, title, day_of_week, duration_minutes, is_completed')
+    .single();
+  if (error) throw error;
+  return {
+    id: data.id,
+    subjectId: data.subject_id,
+    title: data.title,
+    day: data.day_of_week,
+    minutes: data.duration_minutes,
+    done: data.is_completed,
+  };
+}
+
+export async function updateStudyTask(taskId, { isCompleted }) {
+  if (!isSupabaseConfigured || !supabase) throw new Error('Study task sync requires Supabase.');
+  const { error } = await supabase
+    .from('study_tasks')
+    .update({ is_completed: isCompleted, completed_at: isCompleted ? new Date().toISOString() : null })
+    .eq('id', taskId);
+  if (error) throw error;
+}
+
+export async function deleteStudyTaskDb(taskId) {
+  if (!isSupabaseConfigured || !supabase) throw new Error('Study task sync requires Supabase.');
+  const { error } = await supabase.from('study_tasks').delete().eq('id', taskId);
+  if (error) throw error;
+}
+
 export async function fetchInstitutions() {
   if (!isSupabaseConfigured || !supabase) return { data: INSTITUTIONS, source: 'demo' };
   const { data, error } = await supabase.from('institutions').select('*').eq('is_published', true).order('name');
