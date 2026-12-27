@@ -55,4 +55,22 @@ const gap = evaluateAdmissionMatch({
 assert.equal(gap.summaryStatus, 'gaps_found');
 assert.ok(gap.notSatisfied.length >= 3);
 
+const duplicates = evaluateAdmissionMatch({
+  requirement: { ...req, oLevelRequired: [], verificationStatus: undefined },
+  selectedUtmeSubjects: ['English Language', 'Biology', 'Chemistry', 'Physics'],
+  oLevelEntries: Array.from({ length: 5 }, () => ({ subject: ' Biology ', grade: 'A1' })),
+  sittings: 1,
+});
+assert.equal(duplicates.summaryStatus, 'gaps_found');
+assert.ok(duplicates.notSatisfied.some((message) => message.includes('1 distinct')));
+assert.ok(duplicates.confirmOfficially.some((message) => message.includes('unverified')));
+
+const incomplete = evaluateAdmissionMatch({
+  requirement: { ...req, utmeRequired: [], oLevelRequired: [], minCredits: 0 },
+  selectedUtmeSubjects: ['English Language'],
+  oLevelEntries: [{ subject: 'English Language', grade: 'A1' }],
+  sittings: 1,
+});
+assert.equal(incomplete.summaryStatus, 'incomplete');
+
 console.log('ALL MEENPREP UNIT TESTS PASSED (timer, CBT scoring, admission matcher)');

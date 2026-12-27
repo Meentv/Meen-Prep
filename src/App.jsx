@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider } from './contexts/AppContext';
 
@@ -20,36 +20,40 @@ import {
 import { LoginPage, RegisterPage, ForgotPasswordPage } from './pages/public/AuthPages';
 
 import StudentDashboard from './pages/student/StudentDashboard';
-import SubjectsPage from './pages/student/SubjectsPage';
-import PracticeEnginePage from './pages/student/PracticeEnginePage';
-import CbtSimulatorPage from './pages/student/CbtSimulatorPage';
-import {
-  InstitutionDirectoryPage,
-  CourseFinderPage,
-  AdmissionCheckerPage,
-  ResultsCentrePage,
-} from './pages/student/AdmissionPages';
-import { StudyPlannerPage, BookmarksPage, ProfilePage } from './pages/student/StudentExtrasPages';
+import StudentOnboarding from './pages/student/StudentOnboarding';
+const PastQuestionsPage = lazy(() => import('./pages/student/PastQuestionsPage'));
+const SubjectsPage = lazy(() => import('./pages/student/SubjectsPage'));
+const PracticeEnginePage = lazy(() => import('./pages/student/PracticeEnginePage'));
+const CbtSimulatorPage = lazy(() => import('./pages/student/CbtSimulatorPage'));
+const admissionPage = (name) => lazy(() => import('./pages/student/AdmissionPages').then((module) => ({ default: module[name] })));
+const InstitutionDirectoryPage = admissionPage('InstitutionDirectoryPage');
+const CourseFinderPage = admissionPage('CourseFinderPage');
+const AdmissionCheckerPage = admissionPage('AdmissionCheckerPage');
+const ResultsCentrePage = admissionPage('ResultsCentrePage');
+const extraPage = (name) => lazy(() => import('./pages/student/StudentExtrasPages').then((module) => ({ default: module[name] })));
+const StudyPlannerPage = extraPage('StudyPlannerPage');
+const BookmarksPage = extraPage('BookmarksPage');
+const ProfilePage = extraPage('ProfilePage');
 
-import {
-  AdminOverviewPage,
-  AdminUsersPage,
-  AdminQuestionsPage,
-  AdminSyllabusPage,
-  AdminInstitutionsPage,
-  AdminNewsPage,
-  AdminResourcesPage,
-  AdminAnalyticsPage,
-  AdminReportsPage,
-  AdminAuditPage,
-  AdminSettingsPage,
-} from './pages/admin/AdminPages';
+const adminPage = (name) => lazy(() => import('./pages/admin/AdminPages').then((module) => ({ default: module[name] })));
+const AdminOverviewPage = adminPage('AdminOverviewPage');
+const AdminUsersPage = adminPage('AdminUsersPage');
+const AdminQuestionsPage = adminPage('AdminQuestionsPage');
+const AdminSyllabusPage = adminPage('AdminSyllabusPage');
+const AdminInstitutionsPage = adminPage('AdminInstitutionsPage');
+const AdminNewsPage = adminPage('AdminNewsPage');
+const AdminResourcesPage = adminPage('AdminResourcesPage');
+const AdminReportsPage = adminPage('AdminReportsPage');
+const AdminAuditPage = adminPage('AdminAuditPage');
+const AdminSettingsPage = adminPage('AdminSettingsPage');
 import AdminLoginPage from './pages/admin/AdminLoginPage';
+import AnalyticsDashboard from './pages/admin/AnalyticsDashboard';
 
 export default function App() {
   return (
     <AppProvider>
       <BrowserRouter>
+        <Suspense fallback={<div role="status" className="p-6 text-sm">Loading workspace…</div>}>
         <Routes>
           {/* Public Website */}
           <Route element={<PublicLayout />}>
@@ -71,6 +75,8 @@ export default function App() {
           {/* Student Platform */}
           <Route path="/dashboard" element={<StudentLayout />}>
             <Route index element={<StudentDashboard />} />
+            <Route path="setup" element={<StudentOnboarding />} />
+            <Route path="past-questions" element={<PastQuestionsPage />} />
             <Route path="subjects" element={<SubjectsPage />} />
             <Route path="practice" element={<PracticeEnginePage />} />
             <Route path="cbt" element={<CbtSimulatorPage />} />
@@ -96,7 +102,7 @@ export default function App() {
             <Route path="institutions" element={<AdminInstitutionsPage />} />
             <Route path="news" element={<AdminNewsPage />} />
             <Route path="resources" element={<AdminResourcesPage />} />
-            <Route path="analytics" element={<AdminAnalyticsPage />} />
+            <Route path="analytics" element={<AnalyticsDashboard />} />
             <Route path="reports" element={<AdminReportsPage />} />
             <Route path="audit" element={<AdminAuditPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
@@ -104,6 +110,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AppProvider>
   );

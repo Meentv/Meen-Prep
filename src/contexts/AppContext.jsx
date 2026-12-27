@@ -158,7 +158,7 @@ export function AppProvider({ children }) {
       });
       if (error) return { error: error.message };
       notify('Account created! Check your email to confirm.');
-      return { user: data.user };
+      return { user: data.user, hasSession: Boolean(data.session) };
     }
     const demoUser = {
       id: 'demo-student',

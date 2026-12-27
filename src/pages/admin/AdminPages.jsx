@@ -147,7 +147,17 @@ export function AdminUsersPage() {
             {liveMode
               ? (rows ?? []).map((u) => (
                   <tr key={u.id}>
-                    <td className="py-2.5 pr-3 font-semibold">{u.full_name || u.display_name || 'Unnamed'}</td>
+                    <td className="py-2.5 pr-3 font-semibold">
+                      <details>
+                        <summary className="cursor-pointer">{u.full_name || u.display_name || 'Unnamed'}</summary>
+                        <dl className="mt-2 space-y-1 text-xs font-normal text-[#506058]">
+                          <div>State of origin: {u.state_of_origin || 'Not provided'}</div>
+                          <div>Daily study goal: {u.daily_goal_minutes ?? '—'} minutes</div>
+                          <div>Onboarding: {u.onboarding_completed ? 'Completed' : 'Pending'}</div>
+                          <div>Joined: {u.created_at?.slice(0, 10) || '—'}</div>
+                        </dl>
+                      </details>
+                    </td>
                     <td className="py-2.5 pr-3">
                       {(u.user_roles ?? []).length > 0
                         ? u.user_roles.map((r) => (

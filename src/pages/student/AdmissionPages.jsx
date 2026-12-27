@@ -233,13 +233,7 @@ export function AdmissionCheckerPage() {
   const [utmeNames, setUtmeNames] = useState(
     selectedSubjects.map((id) => SUBJECTS.find((s) => s.id === id)?.name || '').filter(Boolean)
   );
-  const [oLevels, setOLevels] = useState([
-    { subject: 'English Language', grade: 'B3' },
-    { subject: 'Mathematics', grade: 'B2' },
-    { subject: 'Physics', grade: 'C4' },
-    { subject: 'Chemistry', grade: 'C5' },
-    { subject: 'Biology', grade: 'B3' },
-  ]);
+  const [oLevels, setOLevels] = useState(Array.from({ length: 5 }, () => ({ subject: '', grade: '' })));
 
   const requirement = COURSE_COMBINATIONS.find((c) => c.id === courseId);
   const result = evaluateAdmissionMatch({
@@ -265,7 +259,7 @@ export function AdmissionCheckerPage() {
       <div>
         <h1 className="font-display text-2xl font-extrabold text-[#111815]">Admission Requirements Checker</h1>
         <p className="mt-1 text-sm text-[#506058]">
-          Informational comparison against starter verified/secondary records — <strong>NOT an official admission decision</strong>.
+          Compare your entries with a general course guideline. Institution-specific requirements may differ. Confirm them on JAMB IBASS and the institution’s official portal.
         </p>
       </div>
 
@@ -273,10 +267,11 @@ export function AdmissionCheckerPage() {
         <div className="surface-card p-6 space-y-5 lg:col-span-7">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#111815]">Target Institution</label>
+              <label className="mb-1 block text-xs font-semibold text-[#111815]">Institution to verify</label>
               <select value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} className="w-full rounded-lg border border-[#D7DDD9] py-2 pl-3 pr-8 text-sm">
                 {INSTITUTIONS.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.shortName})</option>)}
               </select>
+              <a className="mt-1 block text-xs text-[#0B5D3B] underline" href={INSTITUTIONS.find((i) => i.id === institutionId)?.admissionPortal} target="_blank" rel="noreferrer">Open institution portal</a>
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#111815]">Desired Course</label>
@@ -289,7 +284,7 @@ export function AdmissionCheckerPage() {
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-[#111815]">Your 4 UTME Subjects ({utmeNames.length}/4)</label>
             <div className="flex flex-wrap gap-1.5">
-              {SUBJECTS.slice(0, 14).map((s) => {
+              {SUBJECTS.map((s) => {
                 const active = utmeNames.includes(s.name);
                 return (
                   <button
@@ -327,6 +322,7 @@ export function AdmissionCheckerPage() {
                   </select>
                 </div>
               ))}
+              <button type="button" onClick={() => setOLevels((prev) => [...prev, { subject: '', grade: '' }])} className="text-xs font-semibold text-[#0B5D3B] underline">Add another subject</button>
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, RotateCcw, Flag, Loader2 } from 'lucide-react';
+import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, RotateCcw, Flag, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import { QUESTIONS } from '../../data/questions';
 import { SUBJECTS_MAP } from '../../data/subjects';
 import { QuestionOriginBadge } from '../../components/ui/Badges';
@@ -406,8 +406,8 @@ export default function PracticeEnginePage() {
                   <p className="text-sm font-semibold text-[#111815]">{q?.questionText || 'Question'}</p>
                   <p className="mt-1 text-xs text-[#506058]">
                     Your answer: <strong>{item.selected_label || '—'}</strong> · Correct: <strong>{item.correct_label}</strong>{' '}
-                    <span className={item.is_correct ? 'text-[#0B5D3B] font-bold' : 'text-red-700 font-bold'}>
-                      {item.is_correct ? '✓ Correct' : '✗ Incorrect'}
+                    <span className={'inline-flex items-center gap-1 ' + (item.is_correct ? 'text-[#0B5D3B] font-bold' : 'text-red-700 font-bold')}>
+                      {item.is_correct ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />} {item.is_correct ? 'Correct' : 'Incorrect'}
                     </span>
                   </p>
                   {item.explanation && <p className="mt-1.5 text-xs text-[#506058]">{item.explanation}</p>}

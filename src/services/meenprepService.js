@@ -230,7 +230,7 @@ export async function fetchAdminUsers() {
   if (!isSupabaseConfigured || !supabase) return { data: [], source: 'demo' };
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, full_name, display_name, phone, target_exam_year, is_suspended, created_at, user_roles(role)')
+    .select('id, full_name, display_name, state_of_origin, target_exam_year, daily_goal_minutes, onboarding_completed, is_suspended, created_at, user_roles(role)')
     .order('created_at', { ascending: false });
   if (error) return { data: [], error: error.message, source: 'supabase' };
   return { data: data ?? [], source: 'supabase' };

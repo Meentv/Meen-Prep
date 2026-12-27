@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   BookOpen,
@@ -11,15 +11,17 @@ import {
   Compass,
   Newspaper,
   Library,
+  Files,
   CalendarDays,
   Bookmark,
   User,
   LogOut,
   Menu,
   X,
-  ShieldCheck,
+  ChevronRight,
 } from 'lucide-react';
 import { BrandLogo } from '../components/ui/BrandLogo';
+import ThemeControl from '../components/ui/ThemeControl';
 import { ModeBanner } from '../components/ui/Badges';
 import { useApp } from '../contexts/AppContext';
 
@@ -35,6 +37,7 @@ const studentNav = [
   { to: '/dashboard/guides', label: 'JAMB & CAPS Guides', icon: Library },
   { to: '/dashboard/news', label: 'Verified News', icon: Newspaper },
   { to: '/dashboard/resources', label: 'Learning Library', icon: BookOpen },
+  { to: '/dashboard/past-questions', label: 'Past Questions', icon: Files },
   { to: '/dashboard/planner', label: 'Study Planner', icon: CalendarDays },
   { to: '/dashboard/bookmarks', label: 'Bookmarks', icon: Bookmark },
   { to: '/dashboard/profile', label: 'Profile & Settings', icon: User },
@@ -44,6 +47,8 @@ export default function StudentLayout() {
   const { user, signOut, isSupabaseConfigured } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const currentPage = studentNav.find((item) => item.to === location.pathname)?.label || 'Study preferences';
 
   const handleLogout = async () => {
     await signOut();
@@ -51,12 +56,12 @@ export default function StudentLayout() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F7F8F6]">
+    <div className="student-shell flex min-h-screen flex-col">
       <ModeBanner isSupabaseConfigured={isSupabaseConfigured} />
 
       <div className="flex flex-1">
         {/* Desktop Sidebar */}
-        <aside className="hidden w-64 shrink-0 border-r border-[#E2E7E3] bg-white lg:flex lg:flex-col">
+        <aside className="student-sidebar hidden w-56 shrink-0 border-r border-[#E2E7E3] bg-white lg:flex lg:flex-col">
           <div className="flex h-16 items-center border-b border-[#E2E7E3] px-5">
             <Link to="/">
               <BrandLogo />
@@ -64,7 +69,7 @@ export default function StudentLayout() {
           </div>
           <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Student navigation">
             <div className="space-y-0.5">
-              {studentNav.map(({ to, label, icon: Icon, end }) => (
+              {studentNav.slice(0, 5).map(({ to, label, icon: Icon, end }) => (
                 <NavLink
                   key={to}
                   to={to}
@@ -81,15 +86,15 @@ export default function StudentLayout() {
                   <span>{label}</span>
                 </NavLink>
               ))}
+              <details className="mt-4">
+                <summary className="cursor-pointer px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#506058]">More tools</summary>
+                {studentNav.slice(5).map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-[#ECF7F1] text-[#0B5D3B]' : 'text-[#506058] hover:bg-[#F1F4F2]'}`}>
+                  <Icon className="h-4 w-4 shrink-0" />{label}
+                </NavLink>)}
+              </details>
             </div>
           </nav>
           <div className="border-t border-[#E2E7E3] p-3 space-y-1">
-            <Link
-              to="/admin"
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#506058] hover:bg-[#F1F4F2]"
-            >
-              <ShieldCheck className="h-4 w-4" /> Admin Dashboard Preview
-            </Link>
             {user && (
               <button
                 type="button"
@@ -149,11 +154,12 @@ export default function StudentLayout() {
               <Link to="/" className="text-xs font-medium text-[#506058] hover:text-[#0B5D3B] lg:hidden">
                 MEENPrep
               </Link>
-              <span className="hidden text-xs font-medium text-[#506058] sm:inline">
-                2027/2028 UTME & Admission Workspace
+              <span className="workspace-breadcrumb hidden items-center gap-2 text-xs font-medium sm:inline-flex">
+                <LayoutDashboard className="h-4 w-4" /> Workspace <ChevronRight className="h-3.5 w-3.5" /> <strong>{currentPage}</strong>
               </span>
             </div>
             <div className="flex items-center gap-3">
+              <ThemeControl />
               {user ? (
                 <Link
                   to="/dashboard/profile"
@@ -175,11 +181,16 @@ export default function StudentLayout() {
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8 animate-fade-in">
+          <main className="mx-auto w-full max-w-6xl flex-1 p-4 pb-24 sm:p-6 lg:p-8 animate-fade-in">
             <Outlet />
           </main>
         </div>
       </div>
+      <nav aria-label="Quick student navigation" className="student-bottom-nav fixed inset-x-0 bottom-0 z-30 flex justify-around border-t bg-white px-2 py-2 lg:hidden">
+        {studentNav.slice(0, 4).map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `flex min-w-0 flex-col items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold ${isActive ? 'text-[#5948b5]' : 'text-[#506058]'}`}>
+          <Icon className="h-5 w-5" />{{ Dashboard: 'Home', 'Subjects & Syllabus': 'Subjects', 'Question Practice': 'Practice', 'CBT Simulator': 'CBT' }[label] || label}
+        </NavLink>)}
+      </nav>
     </div>
   );
 }

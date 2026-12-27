@@ -47,19 +47,19 @@ export default function HomePage() {
   const featuredNews = VERIFIED_NEWS.slice(0, 3);
 
   return (
-    <div className="bg-[#F7F8F6]">
+    <div className="public-home bg-[#F7F8F6]">
       {/* Hero */}
-      <section className="border-b border-[#E2E7E3] bg-white">
+      <section className="public-hero border-b border-[#E2E7E3] bg-white">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-20">
           <div className="lg:col-span-7">
             <p className="text-xs font-bold tracking-wider text-[#0B5D3B] uppercase">
               MEEN Technologies · 2027/2028 UTME Cycle
             </p>
             <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight text-[#111815] sm:text-5xl lg:leading-[1.12]">
-              Prepare for JAMB UTME with clarity, verified facts, and zero guesswork.
+              Your personal workspace for <span className="hero-highlight">JAMB preparation.</span>
             </h1>
             <p className="mt-5 max-w-2xl text-base text-[#506058] sm:text-lg">
-              MEENPrep brings together structured syllabus notes, original practice questions, a realistic CBT simulator, and transparent Nigerian admission intelligence — built strictly around official JAMB, NUC, NBTE, and institutional sources.
+              Revise topics, practise questions, plan your study time and explore admission requirements in one responsive workspace.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
@@ -93,7 +93,7 @@ export default function HomePage() {
 
           {/* Real 2027 UTME Verified Timeline Card */}
           <div className="lg:col-span-5">
-            <div className="rounded-xl border border-[#DCE3DE] bg-[#FBFDFB] p-6">
+            <div className="timeline-preview rounded-3xl border border-[#DCE3DE] bg-[#FBFDFB] p-6">
               <div className="flex items-center justify-between gap-2 border-b border-[#E2E7E3] pb-4">
                 <div>
                   <h2 className="font-display text-base font-bold text-[#111815]">2027 UTME Key Dates</h2>
@@ -190,7 +190,7 @@ export default function HomePage() {
               <p className="mt-1 text-sm text-[#506058]">Curated manually with exact sources and check dates — never fabricated headlines.</p>
             </div>
             <Link to="/news" className="text-sm font-semibold text-[#0B5D3B] hover:underline">
-              View all updates →
+              View all updates <ArrowRight className="inline h-4 w-4" />
             </Link>
           </div>
 

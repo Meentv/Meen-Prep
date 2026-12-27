@@ -3,14 +3,7 @@ import React from 'react';
 export function BrandLogo({ compact = false, light = false }) {
   return (
     <span className="inline-flex items-center gap-2.5 select-none">
-      <span
-        className={`flex h-9 w-9 items-center justify-center rounded-lg font-display text-base font-extrabold tracking-tight ${
-          light ? 'bg-white text-[#0B5D3B]' : 'bg-[#0B5D3B] text-white'
-        }`}
-        aria-hidden="true"
-      >
-        M
-      </span>
+      <img src="/meenprep-mark.svg" alt="" className="h-9 w-9 shrink-0" />
       {!compact && (
         <span className="flex flex-col leading-none">
           <span className={`font-display text-lg font-extrabold tracking-tight ${light ? 'text-white' : 'text-[#111815]'}`}>

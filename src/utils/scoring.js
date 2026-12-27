@@ -104,7 +104,10 @@ export function evaluateAdmissionMatch({ requirement, selectedUtmeSubjects, oLev
   }
 
   // 1. Check UTME subjects
-  const normalizedSelected = new Set(selectedUtmeSubjects.map((s) => s.toLowerCase()));
+  const normalizedSelected = new Set((selectedUtmeSubjects || []).filter(Boolean).map((s) => s.trim().toLowerCase()).filter(Boolean));
+  if (normalizedSelected.size !== 4) {
+    missing.push('Enter exactly four distinct UTME subjects, including Use of English.');
+  }
   if (!normalizedSelected.has('english language')) {
     notSatisfied.push('Use of English is compulsory for all UTME candidates.');
   } else {
@@ -133,16 +136,16 @@ export function evaluateAdmissionMatch({ requirement, selectedUtmeSubjects, oLev
   const validCredits = (oLevelEntries || []).filter(
     (entry) => entry.subject && entry.grade && CREDIT_GRADES.has(entry.grade.toUpperCase())
   );
-  const creditNames = new Set(validCredits.map((e) => e.subject.toLowerCase()));
+  const creditNames = new Set(validCredits.map((e) => e.subject.trim().toLowerCase()).filter(Boolean));
 
   if ((oLevelEntries || []).filter((e) => e.subject).length === 0) {
     missing.push('Enter your O’Level subjects and grades (or note Awaiting Result) to check SSCE credits.');
   } else {
     const minCredits = requirement.minCredits ?? 5;
-    if (validCredits.length >= minCredits) {
-      satisfied.push(`You entered ${validCredits.length} credit pass(es), meeting the baseline of ${minCredits}.`);
+    if (creditNames.size >= minCredits) {
+      satisfied.push(`You entered ${creditNames.size} distinct credit pass(es), meeting the baseline of ${minCredits}.`);
     } else {
-      notSatisfied.push(`Only ${validCredits.length} credit pass(es) entered; minimum baseline is ${minCredits} credits (A1–C6).`);
+      notSatisfied.push(`Only ${creditNames.size} distinct credit pass(es) entered; minimum baseline is ${minCredits} credits (A1–C6).`);
     }
 
     for (const oSub of requirement.oLevelRequired || []) {
@@ -164,7 +167,7 @@ export function evaluateAdmissionMatch({ requirement, selectedUtmeSubjects, oLev
   }
 
   confirmOfficially.push(
-    `Verification status: ${requirement.verificationStatus.replace(/_/g, ' ')}. Always confirm current-year departmental rules on JAMB IBASS and the institution's portal.`
+    `Verification status: ${(requirement.verificationStatus || 'unverified').replace(/_/g, ' ')}. Always confirm current-year departmental rules on JAMB IBASS and the institution's portal.`
   );
 
   const summaryStatus =

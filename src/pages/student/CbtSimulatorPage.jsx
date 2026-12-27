@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { Clock, Flag, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, RotateCcw, Loader2 } from 'lucide-react';
+import { Clock, Flag, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, RotateCcw, Loader2, ListChecks, Info } from 'lucide-react';
 import { EXAM_CONFIGS } from '../../constants/appConfig';
 import { QUESTIONS } from '../../data/questions';
 import { SUBJECTS_MAP } from '../../data/subjects';
@@ -295,12 +295,12 @@ export default function CbtSimulatorPage() {
 
           <div className="rounded-lg bg-[#F7F8F6] p-4 text-xs text-[#506058] space-y-1.5 border border-[#E2E7E3]">
             <p className="font-semibold text-[#111815]">Instructions & Honest Scope Notice</p>
-            <p>• This session serves <strong>{actualSessionCount}</strong> balanced questions {serverMode ? 'from the published MEENPrep question bank' : `(drawn from ${availablePool.length} available Original MEENPrep questions across your selected subjects)`}.</p>
-            <p>• Submitting ends the exam immediately; the timer auto-submits at <code>00:00</code>.</p>
+            <p className="flex gap-2"><ListChecks className="h-4 w-4 shrink-0" /><span>This session serves <strong>{actualSessionCount}</strong> balanced questions {serverMode ? 'from the published MEENPrep question bank' : `(drawn from ${availablePool.length} available Original MEENPrep questions across your selected subjects)`}.</span></p>
+            <p className="flex gap-2"><Clock className="h-4 w-4 shrink-0" /><span>Submitting ends the exam immediately; the timer auto-submits at <code>00:00</code>.</span></p>
             {serverMode ? (
-              <p>• Your attempt is graded server-side by the grade-attempt Edge Function — answer keys are never sent to your browser before submission.</p>
+              <p className="flex gap-2"><Info className="h-4 w-4 shrink-0" /><span>Your attempt is graded server-side by the grade-attempt Edge Function — answer keys are never sent to your browser before submission.</span></p>
             ) : (
-              <p>• The /400 score estimate uses equal subject weighting and is NOT JAMB’s proprietary psychometric scaling.</p>
+              <p className="flex gap-2"><Info className="h-4 w-4 shrink-0" /><span>The /400 score estimate uses equal subject weighting and is NOT JAMB’s proprietary psychometric scaling.</span></p>
             )}
           </div>
 

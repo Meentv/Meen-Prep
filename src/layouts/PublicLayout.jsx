@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { Menu, X, ShieldCheck } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
+import ThemeControl from '../components/ui/ThemeControl';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { ModeBanner } from '../components/ui/Badges';
 import { useApp } from '../contexts/AppContext';
@@ -44,13 +45,7 @@ export default function PublicLayout() {
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
-            <Link
-              to="/admin"
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium text-[#506058] hover:bg-[#F1F4F2] hover:text-[#111815]"
-              title="Admin Dashboard Preview"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" /> Admin
-            </Link>
+            <ThemeControl />
             {user ? (
               <Link
                 to="/dashboard"
@@ -105,9 +100,7 @@ export default function PublicLayout() {
               <Link to="/contact" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2 text-sm font-medium text-[#506058]">
                 Contact
               </Link>
-              <Link to="/admin" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2 text-sm font-medium text-[#506058]">
-                Admin Preview
-              </Link>
+              <ThemeControl />
               <div className="mt-2 flex gap-2 border-t border-[#E2E7E3] pt-3">
                 <Link
                   to="/login"

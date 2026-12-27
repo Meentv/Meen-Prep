@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Bookmark, BookmarkCheck, ExternalLink, AlertCircle, Check } from 'lucide-react';
+import { Search, Bookmark, BookmarkCheck, ExternalLink, AlertCircle, Check, TriangleAlert, CircleDot } from 'lucide-react';
 import { SUBJECTS } from '../../data/subjects';
 import { useApp } from '../../contexts/AppContext';
 import { VerificationBadge } from '../../components/ui/Badges';
+import { WORKED_EXAMPLES, OFFICIAL_SYLLABUS_REFERENCES } from '../../data/workedExamples';
 
 export default function SubjectsPage() {
   const { selectedSubjects, setSelectedSubjects, toggleBookmark, isBookmarked } = useApp();
@@ -111,6 +112,9 @@ export default function SubjectsPage() {
                 <span className="font-mono-num text-xs font-bold text-[#0B5D3B] uppercase">{active.code} · {active.category}</span>
                 <h2 className="mt-1 font-display text-2xl font-extrabold text-[#111815]">{active.name}</h2>
                 <p className="mt-1 text-sm text-[#506058]">{active.description}</p>
+                <a href={OFFICIAL_SYLLABUS_REFERENCES[active.id] || 'https://ibass.jamb.gov.ng/e-syllabus'} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#0B5D3B] underline">
+                  Official syllabus reference <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
               <Link
                 to={`/dashboard/practice?subject=${active.id}`}
@@ -168,10 +172,14 @@ export default function SubjectsPage() {
                       <h4 className="text-xs font-bold tracking-wider text-[#0B5D3B] uppercase">Key Points</h4>
                       <ul className="mt-2 space-y-1.5 text-sm text-[#111815]">
                         {topic.keyPoints.map((kp) => (
-                          <li key={kp} className="flex gap-2"><span className="text-[#0B5D3B]">•</span><span>{kp}</span></li>
+                          <li key={kp} className="flex gap-2"><CircleDot className="mt-1 h-3.5 w-3.5 shrink-0 text-[#6655cb]" /><span>{kp}</span></li>
                         ))}
                       </ul>
                     </div>
+                    {WORKED_EXAMPLES[topic.id] && <div className="rounded-lg border border-[#E2E7E3] p-3.5">
+                      <h4 className="text-xs font-bold tracking-wider text-[#0B5D3B] uppercase">Worked example</h4>
+                      <p className="mt-2 text-sm text-[#111815]">{WORKED_EXAMPLES[topic.id]}</p>
+                    </div>}
 
                     {topic.formulas?.length > 0 && (
                       <div className="rounded-lg bg-[#F7F8F6] p-3.5 border border-[#E2E7E3]">
@@ -190,7 +198,7 @@ export default function SubjectsPage() {
                       <div className="rounded-lg bg-[#FEF6E7]/70 p-3.5 border border-[#F2D59B]">
                         <h4 className="text-xs font-bold tracking-wider text-[#8F5A0A] uppercase">Common Exam Mistakes</h4>
                         <ul className="mt-1.5 space-y-1 text-xs text-[#7C4C06]">
-                          {topic.commonMistakes.map((m) => <li key={m}>⚠ {m}</li>)}
+                          {topic.commonMistakes.map((m) => <li key={m} className="flex gap-2"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{m}</li>)}
                         </ul>
                       </div>
                     )}

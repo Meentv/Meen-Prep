@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, ChevronDown, Send, ShieldCheck } from 'lucide-react';
+import { ExternalLink, ChevronDown, Send, ShieldCheck, ArrowRight, CircleDot } from 'lucide-react';
 import { OFFICIAL_PORTALS, NUC_TOTALS } from '../../constants/appConfig';
 import { VERIFIED_NEWS, FAQS, JAMB_GUIDES, LEARNING_RESOURCES } from '../../data/newsAndGuides';
 import { fetchPublishedNews } from '../../services/meenprepService';
 import { VerificationBadge } from '../../components/ui/Badges';
 import { useApp } from '../../contexts/AppContext';
+import { EXTERNAL_PRACTICE_RESOURCES } from '../../data/externalPracticeResources';
 
 export function AboutPage() {
   return (
@@ -160,7 +161,7 @@ export function PublicGuidesPage() {
             <h2 className="mt-2 font-display text-lg font-bold text-[#111815]">{g.title}</h2>
             <p className="mt-1.5 text-sm text-[#506058]">{g.summary}</p>
             <ul className="mt-4 space-y-1.5 text-sm text-[#111815]">
-              {g.points.map((pt) => <li key={pt} className="flex gap-2"><span className="text-[#0B5D3B]">•</span><span>{pt}</span></li>)}
+                    {g.points.map((pt) => <li key={pt} className="flex gap-2"><CircleDot className="mt-1 h-3.5 w-3.5 shrink-0 text-[#6655cb]" /><span>{pt}</span></li>)}
             </ul>
             <a href={g.sourceUrl} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#0B5D3B] hover:underline">
               Verify on official portal <ExternalLink className="h-3 w-3" />
@@ -191,6 +192,20 @@ export function PublicResourcesPage() {
     <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6">
       <h1 className="font-display text-3xl font-extrabold text-[#111815]">Learning Resource Library</h1>
       <p className="mt-2 text-sm text-[#506058]">Original MEENPrep revision sheets and verified external official syllabus links.</p>
+      <section className="mt-8">
+        <h2 className="font-display text-xl font-bold text-[#111815]">External past-question resources</h2>
+        <p className="mt-1 text-sm text-[#506058]">Links to MySchoolGist materials. PDFs open on the publisher’s website. Availability and usage rights are managed by the publisher.</p>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {EXTERNAL_PRACTICE_RESOURCES.map((resource) => <div key={resource.subject} className="surface-card p-3">
+            <h3 className="text-sm font-bold">{resource.subject}</h3>
+            <div className="mt-2 flex gap-3 text-xs font-semibold text-[#0B5D3B]">
+              <a href={resource.url} target="_blank" rel="noreferrer" className="underline">Resource page</a>
+              <a href={resource.pdf} target="_blank" rel="noreferrer" className="underline">PDF <ExternalLink className="inline h-3 w-3" /></a>
+              {resource.answersPdf && <a href={resource.answersPdf} target="_blank" rel="noreferrer" className="underline">Answers</a>}
+            </div>
+          </div>)}
+        </div>
+      </section>
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         {LEARNING_RESOURCES.map((r) => (
           <div key={r.id} className="surface-card p-5">
@@ -207,7 +222,7 @@ export function PublicResourcesPage() {
                 </a>
               ) : (
                 <Link to="/dashboard/subjects" className="text-xs font-semibold text-[#0B5D3B] hover:underline">
-                  Open inside Student Portal →
+                  Open inside Student Portal <ArrowRight className="inline h-3.5 w-3.5" />
                 </Link>
               )}
             </div>

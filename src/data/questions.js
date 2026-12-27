@@ -1,8 +1,10 @@
+import { ADDITIONAL_PRACTICE } from './additionalPractice.js';
 // Original MEENPrep Practice Questions (owned by MEEN Technologies).
 // IMPORTANT: NONE of these questions are claimed as official 2020–2026 JAMB past questions.
 // Every record explicitly carries `origin: 'original_meenprep'` and `examYear: null`.
 
 export const QUESTIONS = [
+  ...ADDITIONAL_PRACTICE,
   // ==================== ENGLISH LANGUAGE (8) ====================
   {
     id: 'q-eng-1',
