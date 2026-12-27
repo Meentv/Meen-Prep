@@ -6,11 +6,11 @@
 3. **Strict Student Isolation:** Every personal table (`student_subjects`, `practice_attempts`, `student_answers`, `cbt_attempts`, `cbt_answers`, `bookmarks`, `study_plans`, `study_tasks`, `study_sessions`, `student_progress`) enforces `auth.uid() = user_id`.
 4. **Private Storage:** `meenprep-resources` is `public = false`; uploads are restricted to content staff.
 5. **No Sensitive Candidate Secrets:** MEENPrep never asks for JAMB passwords, NINs, OTPs, or Profile Codes.
-6. **Admin UI Safety Notice:** The `/admin` interface currently runs in **Preview / Demo Mode** only. It contains NO hardcoded passwords, NO localStorage admin bypass, and NO fake authentication.
+6. **Admin UI Safety Notice:** The `/admin` interface contains NO hardcoded passwords, NO localStorage admin bypass, and NO fake authentication. When Supabase is unconfigured it renders a clearly-bannered **Demo Preview** with labelled mock data; when Supabase is configured, `AdminLayout` enforces a live `user_roles` gate (admin/super_admin only) with a dedicated `/admin/login` screen.
 
 ---
 
-## DECISION GATE: Admin Authentication Approach (Awaiting Owner Choice)
+## DECISION GATE: Admin Authentication Approach — RESOLVED 2026-12-27 (Option A, owner-approved)
 
 | Option | How It Works | Security | Complexity | Cost | Maintenance |
 |--------|--------------|----------|------------|------|-------------|
@@ -23,5 +23,6 @@
 - No frontend endpoint or student UI can modify `user_roles`.
 - Even if a student alters React code or localStorage, Supabase PostgreSQL rejects every admin query at the database layer.
 
-**Recommended Choice:** **Option A** — simplest to operate, zero extra cost, rock-solid RLS security, and easy to add MFA before launch.  
-*Status: Waiting for owner approval before activating production admin authentication.*
+**Decision:** **Option A** — Supabase Auth + protected `user_roles` + mandatory TOTP MFA. Simplest to operate, zero extra cost, rock-solid RLS security, MFA available before launch.
+
+*Status (2026-12-27):* Frontend implemented on branch `audit-and-completion` (commit `eadaeb9`): `/admin/login` sign-in + role verification, `AdminLayout` gate with checking/demo/denied/live states, and live admin reads (profiles, student_feedback, audit_logs) under existing RLS policies. Remaining activation steps — all pending owner approval and NOT executed: (1) execute `supabase/schema.sql`, (2) insert the first `super_admin` row in SQL Editor, (3) enable TOTP MFA in Supabase Auth settings and enroll the owner account, (4) deploy the `grade-attempt` Edge Function.
