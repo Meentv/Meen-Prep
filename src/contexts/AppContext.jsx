@@ -8,6 +8,7 @@ import {
   createStudyTask,
   updateStudyTask,
   deleteStudyTaskDb,
+  submitFeedbackServer,
 } from '../services/meenprepService';
 
 const STORAGE_KEY = 'meenprep_demo_state_v1';
@@ -112,6 +113,8 @@ export function AppProvider({ children }) {
             isDemo: false,
           },
         }));
+      } else {
+        setState((prev) => ({ ...prev, user: null }));
       }
     });
 
@@ -311,8 +314,14 @@ export function AppProvider({ children }) {
         ...prev.feedbackItems,
       ],
     }));
-    notify('Thank you — report logged locally for review.');
-  }, [notify]);
+    if (serverMode) {
+      submitFeedbackServer({ category: item.category, message: item.message })
+        .then(() => notify('Thank you — report submitted to the MEENPrep moderation queue.'))
+        .catch((err) => notify(`Report saved locally only: ${err.message}`, 'error'));
+    } else {
+      notify('Thank you — report logged locally for review.');
+    }
+  }, [serverMode, notify]);
 
   const trackView = useCallback((item) => {
     setState((prev) => {

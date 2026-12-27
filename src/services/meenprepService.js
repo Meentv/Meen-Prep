@@ -209,6 +209,63 @@ export async function deleteStudyTaskDb(taskId) {
   if (error) throw error;
 }
 
+// === Admin (Option A: Supabase Auth + protected user_roles).
+// Reads are governed by admin/staff RLS policies; writes stay out of the client
+// (role grants happen in SQL Editor only — see schema.sql appendix).
+
+const ADMIN_ROLES = ['admin', 'super_admin'];
+
+export function isAdminRole(role) {
+  return ADMIN_ROLES.includes(role);
+}
+
+export async function fetchCurrentUserRoles() {
+  if (!isSupabaseConfigured || !supabase) return { roles: [], source: 'demo' };
+  const { data, error } = await supabase.from('user_roles').select('role').eq('is_active', true);
+  if (error) return { roles: [], error: error.message, source: 'supabase' };
+  return { roles: (data ?? []).map((r) => r.role), source: 'supabase' };
+}
+
+export async function fetchAdminUsers() {
+  if (!isSupabaseConfigured || !supabase) return { data: [], source: 'demo' };
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, display_name, phone, target_exam_year, is_suspended, created_at, user_roles(role)')
+    .order('created_at', { ascending: false });
+  if (error) return { data: [], error: error.message, source: 'supabase' };
+  return { data: data ?? [], source: 'supabase' };
+}
+
+export async function fetchAdminFeedback() {
+  if (!isSupabaseConfigured || !supabase) return { data: [], source: 'demo' };
+  const { data, error } = await supabase
+    .from('student_feedback')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) return { data: [], error: error.message, source: 'supabase' };
+  return { data: data ?? [], source: 'supabase' };
+}
+
+export async function fetchAdminAuditLogs(limit = 100) {
+  if (!isSupabaseConfigured || !supabase) return { data: [], source: 'demo' };
+  const { data, error } = await supabase
+    .from('audit_logs')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) return { data: [], error: error.message, source: 'supabase' };
+  return { data: data ?? [], source: 'supabase' };
+}
+
+export async function submitFeedbackServer({ category, message }) {
+  if (!isSupabaseConfigured || !supabase) throw new Error('Feedback sync requires Supabase.');
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase
+    .from('student_feedback')
+    .insert({ user_id: user?.id ?? null, category, message });
+  if (error) throw error;
+}
+
 export async function fetchInstitutions() {
   if (!isSupabaseConfigured || !supabase) return { data: INSTITUTIONS, source: 'demo' };
   const { data, error } = await supabase.from('institutions').select('*').eq('is_published', true).order('name');

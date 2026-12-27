@@ -44,6 +44,7 @@ import {
   AdminAuditPage,
   AdminSettingsPage,
 } from './pages/admin/AdminPages';
+import AdminLoginPage from './pages/admin/AdminLoginPage';
 
 export default function App() {
   return (
@@ -85,7 +86,8 @@ export default function App() {
             <Route path="profile" element={<ProfilePage />} />
           </Route>
 
-          {/* Admin Dashboard Preview (Awaiting Owner Auth Decision Gate) */}
+          {/* Admin Dashboard (Option A: Supabase Auth + user_roles gate) */}
+          <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminOverviewPage />} />
             <Route path="users" element={<AdminUsersPage />} />

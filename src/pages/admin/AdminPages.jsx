@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ShieldAlert, Plus, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ShieldAlert, Plus, CheckCircle2, Loader2 } from 'lucide-react';
 import { QUESTIONS } from '../../data/questions';
 import { SUBJECTS } from '../../data/subjects';
 import { INSTITUTIONS } from '../../data/institutions';
@@ -7,6 +7,7 @@ import { VERIFIED_NEWS, LEARNING_RESOURCES } from '../../data/newsAndGuides';
 import { ADMIN_DEMO_USERS, ADMIN_DEMO_REPORTS, ADMIN_DEMO_AUDIT } from '../../data/adminMockData';
 import { VerificationBadge, QuestionOriginBadge } from '../../components/ui/Badges';
 import { useApp } from '../../contexts/AppContext';
+import { fetchAdminUsers, fetchAdminFeedback, fetchAdminAuditLogs } from '../../services/meenprepService';
 
 export function AdminOverviewPage() {
   const { feedbackItems, practiceHistory, cbtAttempts } = useApp();
@@ -18,7 +19,7 @@ export function AdminOverviewPage() {
     ['Local Practice Attempts', practiceHistory.length, 'Demo session only'],
     ['Local CBT Attempts', cbtAttempts.length, 'Demo session only'],
     ['Open Reports (Incl. Local)', ADMIN_DEMO_REPORTS.filter((r) => r.status !== 'resolved').length + feedbackItems.length, 'Demo queue'],
-    ['Admin Auth Gate', 'PENDING', 'Owner approval required'],
+    ['Admin Auth Gate', 'OPTION A (FILES)', 'Live on schema execution + role grant'],
   ];
 
   return (
@@ -78,29 +79,100 @@ export function AdminOverviewPage() {
 }
 
 export function AdminUsersPage() {
+  const { user, isSupabaseConfigured } = useApp();
+  const liveMode = Boolean(isSupabaseConfigured && user && !user.isDemo);
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!liveMode) return;
+    let cancelled = false;
+    fetchAdminUsers().then(({ data, error: err }) => {
+      if (cancelled) return;
+      if (err) setError(err);
+      else setRows(data ?? []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveMode]);
+
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-2xl font-extrabold text-[#111815]">User Directory (Demo Preview)</h1>
-      <p className="text-sm text-[#506058]">Connect Supabase to manage real student profiles under RLS + audit logging. Passwords & secrets are never exposed.</p>
+      <h1 className="font-display text-2xl font-extrabold text-[#111815]">
+        User Directory {liveMode ? '(Live)' : '(Demo Preview)'}
+      </h1>
+      <p className="text-sm text-[#506058]">
+        {liveMode
+          ? 'Real profiles under RLS (profiles_select_own_or_admin). Emails live in Supabase Auth and are never exposed to the client.'
+          : 'Connect Supabase to manage real student profiles under RLS + audit logging. Passwords & secrets are never exposed.'}
+      </p>
+
+      {liveMode && rows === null && !error && (
+        <div className="surface-card flex items-center justify-center gap-2 p-8 text-sm text-[#506058]">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading profiles…
+        </div>
+      )}
+
+      {liveMode && error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          Could not load profiles: {error} — check that the schema is applied.
+        </div>
+      )}
+
+      {liveMode && rows !== null && rows.length === 0 && (
+        <div className="surface-card p-8 text-center text-sm text-[#506058]">No student profiles yet.</div>
+      )}
+
       <div className="surface-card overflow-x-auto p-5">
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-[#E2E7E3] text-[#506058]">
               <th className="py-2 pr-3">Name</th>
-              <th className="py-2 pr-3">Email</th>
-              <th className="py-2 pr-3">Subjects</th>
-              <th className="py-2 pr-3">Status</th>
+              {liveMode ? (
+                <>
+                  <th className="py-2 pr-3">Roles</th>
+                  <th className="py-2 pr-3">Target Year</th>
+                </>
+              ) : (
+                <>
+                  <th className="py-2 pr-3">Email</th>
+                  <th className="py-2 pr-3">Subjects</th>
+                </>
+              )}
+              <th className="py-2">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EEF2EF]">
-            {ADMIN_DEMO_USERS.map((u) => (
-              <tr key={u.id}>
-                <td className="py-2.5 pr-3 font-semibold">{u.name}</td>
-                <td className="py-2.5 pr-3 text-[#506058]">{u.email}</td>
-                <td className="py-2.5 pr-3 font-mono-num">{u.subjects}</td>
-                <td className="py-2.5"><span className="rounded bg-[#F1F4F2] px-2 py-0.5 text-[10px] font-semibold uppercase">{u.status}</span></td>
-              </tr>
-            ))}
+            {liveMode
+              ? (rows ?? []).map((u) => (
+                  <tr key={u.id}>
+                    <td className="py-2.5 pr-3 font-semibold">{u.full_name || u.display_name || 'Unnamed'}</td>
+                    <td className="py-2.5 pr-3">
+                      {(u.user_roles ?? []).length > 0
+                        ? u.user_roles.map((r) => (
+                            <span key={r.role} className="mr-1 rounded bg-[#ECF7F1] px-1.5 py-0.5 text-[10px] font-bold text-[#0B5D3B] uppercase">{r.role}</span>
+                          ))
+                        : <span className="text-[#506058]">student</span>}
+                    </td>
+                    <td className="py-2.5 pr-3 font-mono-num">{u.target_exam_year ?? '—'}</td>
+                    <td className="py-2.5">
+                      <span className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                        u.is_suspended ? 'bg-red-50 text-red-700' : 'bg-[#F1F4F2] text-[#506058]'
+                      }`}>
+                        {u.is_suspended ? 'Suspended' : 'Active'}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              : ADMIN_DEMO_USERS.map((u) => (
+                  <tr key={u.id}>
+                    <td className="py-2.5 pr-3 font-semibold">{u.name}</td>
+                    <td className="py-2.5 pr-3 text-[#506058]">{u.email}</td>
+                    <td className="py-2.5 pr-3 font-mono-num">{u.subjects}</td>
+                    <td className="py-2.5"><span className="rounded bg-[#F1F4F2] px-2 py-0.5 text-[10px] font-semibold uppercase">{u.status}</span></td>
+                  </tr>
+                ))}
           </tbody>
         </table>
       </div>
@@ -263,14 +335,54 @@ export function AdminAnalyticsPage() {
 }
 
 export function AdminReportsPage() {
-  const { feedbackItems } = useApp();
-  const combined = [
-    ...feedbackItems.map((f) => ({ id: f.id, type: f.category, entity: 'Student Submission', reason: f.message, status: 'open', date: f.createdAt?.slice(0, 10) })),
-    ...ADMIN_DEMO_REPORTS,
-  ];
+  const { feedbackItems, user, isSupabaseConfigured } = useApp();
+  const liveMode = Boolean(isSupabaseConfigured && user && !user.isDemo);
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!liveMode) return;
+    let cancelled = false;
+    fetchAdminFeedback().then(({ data, error: err }) => {
+      if (cancelled) return;
+      if (err) setError(err);
+      else setRows(data ?? []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveMode]);
+
+  const combined = liveMode
+    ? (rows ?? []).map((f) => ({
+        id: f.id,
+        type: f.category,
+        entity: 'Student Submission',
+        reason: f.message,
+        status: f.status,
+        date: f.created_at?.slice(0, 10),
+      }))
+    : [
+        ...feedbackItems.map((f) => ({ id: f.id, type: f.category, entity: 'Student Submission', reason: f.message, status: 'open', date: f.createdAt?.slice(0, 10) })),
+        ...ADMIN_DEMO_REPORTS,
+      ];
+
   return (
     <div className="space-y-4">
       <h1 className="font-display text-2xl font-extrabold text-[#111815]">Feedback & Content Accuracy Reports</h1>
+      {liveMode && rows === null && !error && (
+        <div className="surface-card flex items-center justify-center gap-2 p-8 text-sm text-[#506058]">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading reports…
+        </div>
+      )}
+      {liveMode && error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          Could not load reports: {error} — check that the schema is applied.
+        </div>
+      )}
+      {liveMode && rows !== null && rows.length === 0 && (
+        <div className="surface-card p-8 text-center text-sm text-[#506058]">No student feedback submitted yet.</div>
+      )}
       <div className="space-y-2">
         {combined.map((r) => (
           <div key={r.id} className="surface-card flex flex-wrap items-start justify-between gap-2 p-4">
@@ -287,9 +399,53 @@ export function AdminReportsPage() {
 }
 
 export function AdminAuditPage() {
+  const { user, isSupabaseConfigured } = useApp();
+  const liveMode = Boolean(isSupabaseConfigured && user && !user.isDemo);
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!liveMode) return;
+    let cancelled = false;
+    fetchAdminAuditLogs(100).then(({ data, error: err }) => {
+      if (cancelled) return;
+      if (err) setError(err);
+      else setRows(data ?? []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveMode]);
+
+  const displayRows = liveMode
+    ? (rows ?? []).map((row) => ({
+        id: row.id,
+        actor: row.actor_id ? row.actor_id.slice(0, 8) : 'system',
+        action: row.action,
+        entity: `${row.entity_type}${row.entity_id ? ` · ${row.entity_id.slice(0, 8)}` : ''}`,
+        outcome: row.outcome,
+        timestamp: row.created_at?.slice(0, 16).replace('T', ' '),
+      }))
+    : ADMIN_DEMO_AUDIT;
+
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-2xl font-extrabold text-[#111815]">Audit Logs (Preview)</h1>
+      <h1 className="font-display text-2xl font-extrabold text-[#111815]">Audit Logs {liveMode ? '(Live)' : '(Preview)'}</h1>
+      {liveMode && rows === null && !error && (
+        <div className="surface-card flex items-center justify-center gap-2 p-8 text-sm text-[#506058]">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading audit logs…
+        </div>
+      )}
+      {liveMode && error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          Could not load audit logs: {error} — check that the schema is applied.
+        </div>
+      )}
+      {liveMode && rows !== null && rows.length === 0 && (
+        <div className="surface-card p-8 text-center text-sm text-[#506058]">
+          No audit entries yet — sensitive admin actions are logged here once the schema is live.
+        </div>
+      )}
       <div className="surface-card overflow-x-auto p-4">
         <table className="w-full text-left text-xs">
           <thead>
@@ -302,12 +458,20 @@ export function AdminAuditPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EEF2EF]">
-            {ADMIN_DEMO_AUDIT.map((row) => (
+            {displayRows.map((row) => (
               <tr key={row.id}>
                 <td className="py-2.5 pr-3 font-medium">{row.actor}</td>
                 <td className="py-2.5 pr-3 font-mono-num">{row.action}</td>
                 <td className="py-2.5 pr-3">{row.entity}</td>
-                <td className="py-2.5 pr-3">{row.outcome}</td>
+                <td className="py-2.5 pr-3">
+                  <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                    row.outcome === 'success'
+                      ? 'bg-[#ECF7F1] text-[#0B5D3B]'
+                      : 'bg-[#FEF6E7] text-[#8F5A0A]'
+                  }`}>
+                    {row.outcome}
+                  </span>
+                </td>
                 <td className="py-2.5 text-[#506058]">{row.timestamp}</td>
               </tr>
             ))}
@@ -342,21 +506,35 @@ export function AdminSettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-extrabold text-[#111815]">Settings & Admin Authentication Decision Gate</h1>
+        <h1 className="font-display text-2xl font-extrabold text-[#111815]">Settings & Admin Authentication Gate</h1>
         <p className="mt-1 text-sm text-[#506058]">
-          Production admin authentication is <strong>paused awaiting your explicit choice</strong>. No hardcoded passwords or localStorage bypasses exist.
+          Owner decision (2026-12-27): <strong>Option A selected and implemented in code</strong> — Supabase Auth +
+          protected <code>user_roles</code> + mandatory TOTP MFA. No hardcoded passwords or localStorage bypasses exist.
         </p>
       </div>
       <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 flex gap-2">
         <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
-        <span>Review <code>SECURITY_NOTES.md</code> and reply in chat with Option A, B, or C to authorise production admin auth implementation.</span>
+        <span>
+          <strong>Activation steps (require owner approval — nothing is executed yet):</strong>
+          <ol className="mt-1 list-decimal pl-4 space-y-0.5">
+            <li>Execute the approved <code>supabase/schema.sql</code> (idempotent, uses <code>create table if not exists</code>).</li>
+            <li>Grant the first admin in the SQL Editor:
+              <code className="ml-1 break-all">INSERT INTO public.user_roles (user_id, role, granted_reason) VALUES ('&lt;owner auth user id&gt;', 'super_admin', 'Owner bootstrap');</code>
+            </li>
+            <li>Enable TOTP MFA in Supabase Auth settings and enroll the owner account (enforced by the auth policy referenced in SECURITY_NOTES.md).</li>
+            <li>Deploy the <code>grade-attempt</code> Edge Function and seed content via the admin console.</li>
+          </ol>
+        </span>
       </div>
       <div className="space-y-3">
         {options.map((opt) => (
           <div key={opt.id} className={`surface-card p-5 ${opt.id === 'A' ? 'border-[#0B5D3B]/50' : ''}`}>
             <div className="flex items-center gap-2">
               {opt.id === 'A' && <CheckCircle2 className="h-4 w-4 text-[#0B5D3B]" />}
-              <h2 className="font-display text-base font-bold text-[#111815]">{opt.title}</h2>
+              <h2 className="font-display text-base font-bold text-[#111815]">
+                {opt.title}
+                {opt.id === 'A' && <span className="ml-2 rounded bg-[#ECF7F1] px-2 py-0.5 text-[10px] font-bold text-[#0B5D3B] uppercase">Chosen & Implemented</span>}
+              </h2>
             </div>
             <p className="mt-2 text-xs text-[#111815]"><strong>Strengths:</strong> {opt.pros}</p>
             <p className="mt-1 text-xs text-[#506058]"><strong>Trade-offs:</strong> {opt.cons}</p>
