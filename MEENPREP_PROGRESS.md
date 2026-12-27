@@ -21,7 +21,7 @@
 | 012 | JAMB Info, News & CAPS | COMPLETE (M2a) | News page wired to `news_articles`; guides/CAPS remain verified static content |
 | 013 | Learning Library & Study Planner | COMPLETE (M2c) | Bookmarks & study tasks persist to `bookmarks`/`study_tasks` for real accounts (own RLS); planner uses DB subject uuids in server mode |
 | 014 | Admin Dashboard | OPTION A IMPLEMENTED (M3) | `/admin/login` (Supabase Auth + `user_roles` gate), role-gated `AdminLayout` (denied/live states), live reads for Users/Feedback/Audit. Demo preview only when Supabase unconfigured. **Live activation awaits schema execution + super_admin grant + TOTP enrollment.** |
-| 015 | Security, Testing & Deployment | GREEN (files) | `npm test` all pass; `npm run lint` 0 errors (7 fetch-effect warnings, pre-existing pattern); `npm run build` clean. Deployment pending (M4). |
+| 015 | Security, Testing & Deployment | GREEN (files) | `npm test` all pass; `npm run lint` 0 errors (7 fetch-effect warnings, pre-existing pattern); `npm run build` clean. GitHub push + PR handed to owner (gh CLI login unavailable in this environment). |
 
 ## Milestone Commits (branch `audit-and-completion`)
 
@@ -34,6 +34,23 @@
 | `d713b1c` | M2b — practice & CBT server grading (RPC + Edge Function) with demo fallback |
 | `7f8ab60` | M2c — bookmarks & study tasks persisted to Supabase for real accounts |
 | `eadaeb9` | M3 — Admin Auth Option A: `/admin/login`, role-gated layout, live Users/Feedback/Audit |
+
+## GitHub Delivery (handed to owner — not yet pushed)
+
+`gh` login could not be completed in this environment, so the owner pushes manually. Working tree is clean on `audit-and-completion` (HEAD `d5f0bc4`); no remote is configured yet.
+
+Manual steps (repo visibility agreed: **Private**, repo name `meenprep`):
+
+```bash
+cd C:\Users\HP\Documents\Qoder\2026-12-27\2c31160e\meenprep-handover
+git remote add origin https://github.com/<your-username>/meenprep.git
+git push -u origin audit-and-completion
+# then either push main as the default branch or open the PR below first:
+git push -u origin main
+# open PR: audit-and-completion -> main (GitHub web UI, or `gh pr create`)
+```
+
+Pre-push check: `.gitignore` already excludes `.env.local`; no service-role key is committed anywhere. Do not force-push or overwrite `main`.
 
 ## Open Owner Decisions (blocking production activation)
 
