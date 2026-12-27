@@ -3,6 +3,8 @@
 -- ============================================================================
 -- IMPORTANT: DO NOT RUN AUTOMATICALLY.
 -- Status: NEEDS OWNER REVIEW & APPROVAL (Milestone 005)
+-- Security fixes F1–F7 applied 2026-12-27 per owner approval (FILES ONLY — this schema
+-- has still NOT been executed on any database; see SECURITY_AUDIT.md).
 --
 -- Security Architecture Highlights:
 --   1. Admin privileges live ONLY in `public.user_roles` (never in user_metadata
@@ -412,6 +414,9 @@ create table if not exists public.practice_attempts (
   user_id uuid not null references auth.users(id) on delete cascade,
   subject_id uuid references public.subjects(id) on delete set null,
   topic_id uuid references public.topics(id) on delete set null,
+  -- The exact question set of this attempt. grade_practice_answer only grades questions
+  -- inside this set (anti-oracle: prevents probing arbitrary question IDs).
+  question_ids uuid[] not null default '{}',
   total_questions int not null default 0,
   correct_count int not null default 0,
   score_percent numeric(5,2),
@@ -726,9 +731,20 @@ create table if not exists public.content_reports (
 -- ============================================================================
 -- 11. SAFE SERVER-SIDE GRADING RPC (ALTERNATIVE / BACKUP TO EDGE FUNCTION)
 -- ============================================================================
--- Students call this RPC after submitting an answer or completing a CBT attempt.
--- The function reads `question_answer_keys` internally, grades the answer,
--- stores correctness, and ONLY returns the answer key for already-submitted items.
+-- SECURITY_AUDIT F1 — anti-oracle design (owner-approved 2026-12-27):
+--   1. The question MUST belong to the attempt's question_ids set, so a student cannot
+--      probe arbitrary question IDs with throwaway attempts.
+--   2. The answer key (correct_label) is disclosed ONLY after the attempt is completed
+--      (completed_at IS NOT NULL), i.e. during post-submission review. Post-submission
+--      disclosure is by design (TD-04: "prevents inspecting network responses to cheat
+--      BEFORE submitting") and matches the CBT review flow.
+--   3. Before completion, instant feedback (is_correct + explanation) is granted ONLY for
+--      the FIRST-EVER answer of that question across all of the student's attempts.
+--      Repeated answers (probing A, B, C, D) are recorded silently with no feedback, which
+--      caps pre-submission key leakage at one guess per question per account.
+--   4. Residual risk (documented): a determined student can still harvest keys one exam at
+--      a time via post-submission review, exactly as with the CBT flow. That is inherent to
+--      review UX; rate limiting + audit analytics remain future hardening (F1 note).
 create or replace function public.grade_practice_answer(
   p_attempt_id uuid,
   p_question_id uuid,
@@ -742,6 +758,8 @@ as $$
 declare
   v_user uuid := auth.uid();
   v_owner uuid;
+  v_attempt_completed timestamptz;
+  v_answered_before boolean;
   v_correct char(1);
   v_explanation text;
   v_is_correct boolean;
@@ -750,9 +768,20 @@ begin
     raise exception 'Authentication required';
   end if;
 
-  select user_id into v_owner from public.practice_attempts where id = p_attempt_id;
+  select user_id, completed_at
+    into v_owner, v_attempt_completed
+  from public.practice_attempts
+  where id = p_attempt_id;
   if v_owner is null or v_owner <> v_user then
     raise exception 'Attempt not found or access denied';
+  end if;
+
+  if not exists (
+    select 1 from public.practice_attempts pa
+    where pa.id = p_attempt_id
+      and pa.question_ids @> array[p_question_id]
+  ) then
+    raise exception 'Question is not part of this attempt';
   end if;
 
   select correct_label, explanation
@@ -768,6 +797,12 @@ begin
 
   v_is_correct := (upper(p_selected_label) = v_correct);
 
+  select exists (
+    select 1 from public.student_answers sa
+    where sa.user_id = v_user
+      and sa.question_id = p_question_id
+  ) into v_answered_before;
+
   insert into public.student_answers (attempt_id, user_id, question_id, selected_label, is_correct)
   values (p_attempt_id, v_user, p_question_id, upper(p_selected_label), v_is_correct)
   on conflict (attempt_id, question_id)
@@ -775,12 +810,110 @@ begin
                 is_correct = excluded.is_correct,
                 answered_at = now();
 
+  -- Post-submission review: full disclosure (the attempt is over).
+  if v_attempt_completed is not null then
+    return jsonb_build_object(
+      'question_id', p_question_id,
+      'selected_label', upper(p_selected_label),
+      'correct_label', v_correct,
+      'is_correct', v_is_correct,
+      'explanation', v_explanation
+    );
+  end if;
+
+  -- First-ever answer to this question: instant feedback, but never the key itself.
+  if not v_answered_before then
+    return jsonb_build_object(
+      'question_id', p_question_id,
+      'selected_label', upper(p_selected_label),
+      'correct_label', null,
+      'is_correct', v_is_correct,
+      'explanation', v_explanation
+    );
+  end if;
+
+  -- Repeated answer: recorded silently — no key, no correctness signal.
   return jsonb_build_object(
     'question_id', p_question_id,
     'selected_label', upper(p_selected_label),
-    'correct_label', v_correct,
-    'is_correct', v_is_correct,
-    'explanation', v_explanation
+    'correct_label', null,
+    'is_correct', null,
+    'explanation', null
+  );
+end;
+$$;
+
+-- Completes a practice attempt server-side (SECURITY_AUDIT F1/F2):
+--   * Recomputes every stored answer from the protected keys, so a client can never
+--     forge is_correct (students have no UPDATE on student_answers).
+--   * Writes correct_count/score_percent/completed_at (students cannot overwrite scores).
+--   * Returns the full review payload ONLY for attempts with >= 5 answered questions,
+--     so one-question throwaway attempts cannot be used to harvest single keys.
+create or replace function public.complete_practice_attempt(
+  p_attempt_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_owner uuid;
+  v_total int;
+  v_correct_count int;
+  v_score_percent numeric(5,2);
+  v_review jsonb;
+begin
+  if v_user is null then
+    raise exception 'Authentication required';
+  end if;
+
+  select user_id into v_owner from public.practice_attempts where id = p_attempt_id;
+  if v_owner is null or v_owner <> v_user then
+    raise exception 'Attempt not found or access denied';
+  end if;
+
+  update public.student_answers sa
+  set is_correct = (upper(coalesce(sa.selected_label, '')) = ak.correct_label)
+  from public.question_answer_keys ak
+  where sa.attempt_id = p_attempt_id
+    and ak.question_id = sa.question_id;
+
+  select count(*), count(*) filter (where sa.is_correct)
+    into v_total, v_correct_count
+  from public.student_answers sa
+  where sa.attempt_id = p_attempt_id;
+
+  v_score_percent := case when v_total > 0
+    then round((v_correct_count::numeric / v_total) * 100, 2) else 0 end;
+
+  update public.practice_attempts
+  set total_questions = v_total,
+      correct_count = v_correct_count,
+      score_percent = v_score_percent,
+      completed_at = now()
+  where id = p_attempt_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'question_id', sa.question_id,
+      'selected_label', sa.selected_label,
+      'correct_label', ak.correct_label,
+      'is_correct', sa.is_correct,
+      'explanation', ak.explanation
+    ) order by sa.answered_at), '[]'::jsonb)
+  into v_review
+  from public.student_answers sa
+  join public.question_answer_keys ak on ak.question_id = sa.question_id
+  where sa.attempt_id = p_attempt_id
+    and v_total >= 5;
+
+  return jsonb_build_object(
+    'attempt_id', p_attempt_id,
+    'total_questions', v_total,
+    'correct_count', v_correct_count,
+    'score_percent', v_score_percent,
+    'review', v_review
   );
 end;
 $$;
@@ -834,11 +967,32 @@ alter table public.content_reports enable row level security;
 -- ============================================================================
 -- 13. EXPLICIT LEAST-PRIVILEGE GRANTS
 -- ============================================================================
-revoke all on public.question_answer_keys from anon, authenticated;
+-- Answer keys (SECURITY_AUDIT F3): anonymous NEVER; authenticated access is governed
+-- exclusively by the `answer_keys_staff_only` RLS policy (content staff only).
+revoke all on public.question_answer_keys from anon;
+grant select, insert, update, delete on public.question_answer_keys to authenticated;
+
+-- Audit logs: writable only server-side (service role / SECURITY DEFINER functions);
+-- readable by admins via the audit_logs_admin_select policy.
 revoke all on public.audit_logs from anon, authenticated;
+grant select on public.audit_logs to authenticated;
+
+-- Role assignments are never client-writable.
 revoke insert, update, delete on public.user_roles from anon, authenticated;
+
+-- Grading RPCs: authenticated students only, never anon/public.
 revoke all on function public.grade_practice_answer(uuid, uuid, char) from public, anon;
 grant execute on function public.grade_practice_answer(uuid, uuid, char) to authenticated;
+revoke all on function public.complete_practice_attempt(uuid) from public, anon;
+grant execute on function public.complete_practice_attempt(uuid) to authenticated;
+
+-- SECURITY_AUDIT F5 — assessed, deliberately NOT revoked:
+-- has_role() / is_admin() / is_content_staff() remain callable by anon. PostgreSQL checks
+-- EXECUTE privileges on functions used in RLS policy USING clauses at PLAN time, so revoking
+-- from `anon` would make every anonymous read on public tables (subjects, topics, questions,
+-- institutions, ...) fail with a permission error — breaking the public website. Impact of
+-- leaving them callable is nil: each function only evaluates the CALLER's own auth.uid(),
+-- which is null for anon, so anon always gets false and learns nothing.
 
 -- ============================================================================
 -- 14. RLS POLICIES
@@ -847,6 +1001,8 @@ grant execute on function public.grade_practice_answer(uuid, uuid, char) to auth
 -- PROFILES: students read/update their own (cannot set is_suspended); admins read all
 create policy "profiles_select_own_or_admin" on public.profiles
   for select using (auth.uid() = id or public.is_admin());
+-- Suspension guard: WITH CHECK reads the OLD row, so a student can neither set nor
+-- clear is_suspended on their own profile (only admins can, via profiles_admin_update).
 create policy "profiles_update_own" on public.profiles
   for update using (auth.uid() = id)
   with check (auth.uid() = id and is_suspended = (select p.is_suspended from public.profiles p where p.id = auth.uid()));
@@ -876,7 +1032,11 @@ create policy "subjects_staff_write" on public.subjects for all using (public.is
 create policy "topics_public_read" on public.topics for select using (status = 'published' or public.is_content_staff());
 create policy "topics_staff_write" on public.topics for all using (public.is_content_staff()) with check (public.is_content_staff());
 
-create policy "subtopics_public_read" on public.subtopics for select using (true);
+-- SECURITY_AUDIT F6: subtopics only readable when their topic is published (or by staff),
+-- matching topics_public_read instead of the previous blanket (true).
+create policy "subtopics_public_read" on public.subtopics for select using (
+  exists (select 1 from public.topics t where t.id = topic_id and (t.status = 'published' or public.is_content_staff()))
+);
 create policy "subtopics_staff_write" on public.subtopics for all using (public.is_content_staff()) with check (public.is_content_staff());
 
 create policy "topic_notes_public_read" on public.topic_notes for select using (status = 'published' or public.is_content_staff());
@@ -904,16 +1064,41 @@ create policy "exam_configs_public_read" on public.exam_configurations for selec
 create policy "exam_configs_admin_write" on public.exam_configurations for all using (public.is_admin()) with check (public.is_admin());
 
 -- STUDENT-OWNED DATA (Strict Isolation: auth.uid() = user_id)
+-- Benign personal data (no score integrity): full owner access.
 create policy "student_subjects_own" on public.student_subjects for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "practice_attempts_own" on public.practice_attempts for all using (auth.uid() = user_id or public.is_admin()) with check (auth.uid() = user_id);
-create policy "student_answers_own" on public.student_answers for all using (auth.uid() = user_id or public.is_admin()) with check (auth.uid() = user_id);
-create policy "cbt_attempts_own" on public.cbt_attempts for all using (auth.uid() = user_id or public.is_admin()) with check (auth.uid() = user_id);
-create policy "cbt_answers_own" on public.cbt_answers for all using (auth.uid() = user_id or public.is_admin()) with check (auth.uid() = user_id);
 create policy "bookmarks_own" on public.bookmarks for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "study_plans_own" on public.study_plans for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "study_tasks_own" on public.study_tasks for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "study_sessions_own" on public.study_sessions for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "student_progress_own" on public.student_progress for all using (auth.uid() = user_id or public.is_admin()) with check (auth.uid() = user_id);
+
+-- GRADED DATA (SECURITY_AUDIT F2 — score integrity): students may only SELECT + INSERT.
+-- UPDATE/DELETE is reserved for server-side grading (SECURITY DEFINER RPCs / Edge Function
+-- service role, which bypass RLS) and admins. A student can no longer rewrite their own
+-- correct_count / total_score / is_correct / status after grading.
+create policy "practice_attempts_own_read" on public.practice_attempts for select using (auth.uid() = user_id or public.is_admin());
+create policy "practice_attempts_own_insert" on public.practice_attempts for insert with check (auth.uid() = user_id);
+create policy "practice_attempts_admin_write" on public.practice_attempts for update using (public.is_admin());
+create policy "practice_attempts_admin_delete" on public.practice_attempts for delete using (public.is_admin());
+
+create policy "student_answers_own_read" on public.student_answers for select using (auth.uid() = user_id or public.is_admin());
+create policy "student_answers_own_insert" on public.student_answers for insert with check (auth.uid() = user_id);
+create policy "student_answers_admin_write" on public.student_answers for update using (public.is_admin());
+create policy "student_answers_admin_delete" on public.student_answers for delete using (public.is_admin());
+
+create policy "cbt_attempts_own_read" on public.cbt_attempts for select using (auth.uid() = user_id or public.is_admin());
+create policy "cbt_attempts_own_insert" on public.cbt_attempts for insert with check (auth.uid() = user_id);
+create policy "cbt_attempts_admin_write" on public.cbt_attempts for update using (public.is_admin());
+create policy "cbt_attempts_admin_delete" on public.cbt_attempts for delete using (public.is_admin());
+
+create policy "cbt_answers_own_read" on public.cbt_answers for select using (auth.uid() = user_id or public.is_admin());
+create policy "cbt_answers_own_insert" on public.cbt_answers for insert with check (auth.uid() = user_id);
+create policy "cbt_answers_admin_write" on public.cbt_answers for update using (public.is_admin());
+create policy "cbt_answers_admin_delete" on public.cbt_answers for delete using (public.is_admin());
+
+create policy "student_progress_own_read" on public.student_progress for select using (auth.uid() = user_id or public.is_admin());
+create policy "student_progress_own_insert" on public.student_progress for insert with check (auth.uid() = user_id);
+create policy "student_progress_admin_write" on public.student_progress for update using (public.is_admin());
+create policy "student_progress_admin_delete" on public.student_progress for delete using (public.is_admin());
 
 -- LEARNING RESOURCES (published metadata readable; files stay PRIVATE in storage bucket)
 create policy "resource_categories_public_read" on public.resource_categories for select using (true);

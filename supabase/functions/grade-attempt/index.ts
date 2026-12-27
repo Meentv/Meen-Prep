@@ -70,6 +70,14 @@ Deno.serve(async (req) => {
       });
     }
 
+    // SECURITY_AUDIT F4: expired attempts cannot be graded after time has run out.
+    if (attempt.status === 'expired') {
+      return new Response(JSON.stringify({ error: 'Attempt expired — it can no longer be graded' }), {
+        status: 409,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const { data: questions } = await adminClient
       .from('questions')
       .select('id, subject_id')
@@ -82,11 +90,15 @@ Deno.serve(async (req) => {
 
     const keyMap = new Map((keys ?? []).map((k) => [k.question_id, k]));
     const breakdown: Record<string, { correct: number; total: number; scaled: number }> = {};
+    const validLabels = new Set(['A', 'B', 'C', 'D']);
 
     const results = [];
     for (const q of questions ?? []) {
       const k = keyMap.get(q.id);
-      const selected = answers[q.id] ? String(answers[q.id]).toUpperCase() : null;
+      const raw = answers[q.id] ? String(answers[q.id]).toUpperCase() : null;
+      // cbt_answers.selected_label has CHECK (A|B|C|D) — malformed input must be nulled
+      // so a bad client payload can never break the persistence step.
+      const selected = validLabels.has(raw ?? '') ? raw : null;
       const isCorrect = !!k && selected === k.correct_label;
 
       if (!breakdown[q.subject_id]) {
@@ -104,7 +116,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    const subjectCount = Object.keys(breakdown).length || 1;
+    // SECURITY_AUDIT F4: derive the subject count from the attempt's configured subject
+    // set (fall back to the breakdown keys), so scaling stays correct for non-4-subject
+    // exams instead of assuming an equal split of whatever subjects happen to have answers.
+    const subjectCount =
+      Array.isArray(attempt.subject_ids) && attempt.subject_ids.length > 0
+        ? attempt.subject_ids.length
+        : Object.keys(breakdown).length || 1;
     const perSubjectMax = 400 / subjectCount;
     let totalScore = 0;
 
@@ -123,6 +141,33 @@ Deno.serve(async (req) => {
         subject_breakdown: breakdown,
       })
       .eq('id', attemptId);
+
+    // SECURITY_AUDIT F4: persist server-graded results into cbt_answers so review data
+    // is authoritative (students cannot rewrite it — their RLS policy is SELECT/INSERT only).
+    for (const r of results) {
+      await adminClient
+        .from('cbt_answers')
+        .upsert(
+          {
+            cbt_attempt_id: attemptId,
+            user_id: attempt.user_id,
+            question_id: r.question_id,
+            selected_label: r.selected_label,
+            is_correct: r.is_correct,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'cbt_attempt_id,question_id' }
+        );
+    }
+
+    // SECURITY_AUDIT F4: audit every grading run (admin-readable via audit_logs_admin_select).
+    await adminClient.from('audit_logs').insert({
+      actor_id: user.id,
+      action: 'grade_cbt_attempt',
+      entity_type: 'cbt_attempts',
+      entity_id: attemptId,
+      outcome: 'success',
+    });
 
     return new Response(
       JSON.stringify({

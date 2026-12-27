@@ -90,3 +90,30 @@ hardcoded credentials exist (verified).
 - `supabase/schema.sql` untouched (still awaiting owner approval to execute).
 - No RLS policy, grant, trigger, or Edge Function modified.
 - No production/Supabase credentials used; none exist in the archive or this machine.
+
+## 5. Resolution Log (2026-12-27 — owner-approved, FILES ONLY)
+
+Applied to `supabase/schema.sql` + `supabase/migrations/001_initial_schema.sql` (kept byte-identical)
+and `supabase/functions/grade-attempt/index.ts`. **Nothing has been executed on any database.**
+Live project status: schema is NOT present (PGRST205 on all tables — see probe below), so the
+fixes are the first version the owner will ever run.
+
+| Finding | Resolution |
+|---------|------------|
+| F1 HIGH answer-key oracle | `practice_attempts.question_ids uuid[]` added; `grade_practice_answer` now (a) rejects questions outside the attempt's set, (b) returns `correct_label` only post-completion, (c) grants instant feedback only for the first-ever answer of a question per account, (d) repeated answers stored silently. New `complete_practice_attempt` RPC recomputes scores from keys server-side and returns review payloads only for attempts with ≥ 5 answered questions. Residual risk documented: post-submission review discloses keys one exam at a time — inherent to review UX (TD-04 permits post-submit disclosure); rate limiting is future hardening. |
+| F2 HIGH score overwrite | Student policies on `practice_attempts`, `student_answers`, `cbt_attempts`, `cbt_answers`, `student_progress` split into SELECT/INSERT (owner-checked) + admin-only UPDATE/DELETE. Students can no longer rewrite scores/status via PostgREST; all updates flow through SECURITY DEFINER RPCs / service role. Benign tables (bookmarks, study_*, student_subjects) keep full owner access. |
+| F3 MEDIUM revoke-vs-policy | Blanket `revoke all on question_answer_keys` removed; `anon` still revoked, `authenticated` granted SELECT/INSERT/UPDATE/DELETE with access enforced solely by `answer_keys_staff_only` policy. `audit_logs`: authenticated granted SELECT only (admin policy gates reads); writes remain service-role-only. |
+| F4 MEDIUM edge function | `grade-attempt` now: rejects `status='expired'` (409); persists server-graded results into `cbt_answers` via upsert; scales scores from the attempt's configured `subject_ids` count (fallback: breakdown keys); writes an `audit_logs` row per grading run; sanitizes malformed labels (CHECK A–D) so bad payloads cannot break persistence. |
+| F5 LOW anon execute | Assessed, deliberately NOT revoked — documented in schema: PostgreSQL checks EXECUTE on policy functions at plan time, so revoking from `anon` would break every anonymous public read (subjects, topics, institutions…). Functions only evaluate the caller's own `auth.uid()` (null → false for anon), so leakage is nil. |
+| F6 LOW subtopics policy | `subtopics_public_read` now exposes subtopics only when the parent topic is published (or the reader is content staff), matching `topics_public_read`. |
+| F7 INFO suspension guard | Comment added to `profiles_update_own` explaining the WITH CHECK subquery reads the old row, so students can neither set nor clear `is_suspended`. |
+
+Verification after fixes: `npm test` PASS · `npm run lint` 0 errors (3 pre-existing warnings,
+unchanged) · `npm run build` OK · schema/migration byte-identical.
+
+### Live project probe (read-only, owner-provided anon key)
+- Auth (GoTrue v2.200.0) responds: project is live.
+- `subjects`, `question_answer_keys`, `user_roles` → `PGRST205 Could not find the table in the
+  schema cache`. **The MEENPrep schema has never been executed on the live project.**
+- Consequence: no DB-backed feature can activate until the owner runs the (now-fixed) schema.
+  Remaining open approval: executing the schema on `rvcdrywkerrtfcduthil.supabase.co`.
