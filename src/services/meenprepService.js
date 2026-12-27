@@ -28,7 +28,7 @@ export async function fetchPublishedQuestions(subjectId = null) {
   if (subjectId) query = query.eq('subject_id', subjectId);
   const { data, error } = await query;
   if (error) return { data: [], error: error.message, source: 'supabase' };
-  return { data, source: 'supabase' };
+  return { data: (data ?? []).map(normalizeQuestionRow), source: 'supabase' };
 }
 
 export async function submitPracticeAnswerServer(attemptId, questionId, selectedLabel) {
@@ -42,6 +42,58 @@ export async function submitPracticeAnswerServer(attemptId, questionId, selected
   });
   if (error) throw error;
   return data;
+}
+
+export async function createPracticeAttempt({ subjectId = null, topicId = null, questionIds = [] }) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Server-tracked practice requires Supabase.');
+  }
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in required for server-tracked practice.');
+  const { data, error } = await supabase
+    .from('practice_attempts')
+    .insert({
+      user_id: user.id,
+      subject_id: subjectId,
+      topic_id: topicId,
+      question_ids: questionIds,
+      total_questions: questionIds.length,
+    })
+    .select('id')
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
+export async function completePracticeAttempt(attemptId) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Server grading requires Supabase.');
+  }
+  const { data, error } = await supabase.rpc('complete_practice_attempt', { p_attempt_id: attemptId });
+  if (error) throw error;
+  return data;
+}
+
+export async function createCbtAttempt({ subjectIds = [], questionIds = [], durationMinutes = 120, expiresAtIso = null }) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Server-tracked CBT requires Supabase.');
+  }
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in required for server-tracked CBT.');
+  const expiresAt = expiresAtIso || new Date(Date.now() + durationMinutes * 60_000).toISOString();
+  const { data, error } = await supabase
+    .from('cbt_attempts')
+    .insert({
+      user_id: user.id,
+      subject_ids: subjectIds,
+      question_ids: questionIds,
+      duration_minutes: durationMinutes,
+      expires_at: expiresAt,
+    })
+    .select('id')
+    .single();
+  if (error) throw error;
+  return data.id;
 }
 
 export async function submitCbtAttemptServer(attemptId, answers) {
@@ -127,6 +179,24 @@ export function normalizeNewsRow(row) {
     isFeatured: row.is_featured ?? false,
     summary: row.summary,
     body: row.body_markdown,
+  };
+}
+
+// Server questions intentionally have NO answer key: correctAnswer/explanation stay null
+// and come exclusively from the grading RPC / Edge Function responses.
+export function normalizeQuestionRow(row) {
+  return {
+    id: row.id,
+    subjectId: row.subject_id,
+    questionText: row.question_text,
+    passageText: row.passage_text || '',
+    difficulty: row.difficulty || 'medium',
+    origin: row.origin || 'original_meenprep',
+    examYear: row.exam_year ?? null,
+    topicTitle: '',
+    options: (row.question_options ?? []).map((o) => ({ label: o.option_label, text: o.option_text })),
+    correctAnswer: null,
+    explanation: null,
   };
 }
 

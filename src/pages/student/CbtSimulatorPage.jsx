@@ -1,14 +1,18 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { Clock, Flag, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { Clock, Flag, CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, RotateCcw, Loader2 } from 'lucide-react';
 import { EXAM_CONFIGS } from '../../constants/appConfig';
 import { QUESTIONS } from '../../data/questions';
 import { SUBJECTS_MAP } from '../../data/subjects';
 import { formatTimeRemaining, gradeCbtAttempt } from '../../utils/scoring';
 import { useApp } from '../../contexts/AppContext';
 import { QuestionOriginBadge } from '../../components/ui/Badges';
+import { fetchPublishedQuestions, fetchSubjects, createCbtAttempt, submitCbtAttemptServer } from '../../services/meenprepService';
 
 export default function CbtSimulatorPage() {
-  const { selectedSubjects, recordCbtAttempt } = useApp();
+  const { selectedSubjects, recordCbtAttempt, notify, user, isSupabaseConfigured } = useApp();
+
+  // Server mode: Supabase configured AND a real (non-demo) account is signed in.
+  const serverMode = Boolean(isSupabaseConfigured && user && !user.isDemo);
 
   const [phase, setPhase] = useState('setup'); // setup | exam | result
   const [configKey, setConfigKey] = useState('quick');
@@ -19,37 +23,136 @@ export default function CbtSimulatorPage() {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [result, setResult] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [serverSubjects, setServerSubjects] = useState([]);
+  const [serverQuestions, setServerQuestions] = useState([]);
+  const [serverAttemptId, setServerAttemptId] = useState(null);
+  const [serverLoading, setServerLoading] = useState(false);
+  const [serverError, setServerError] = useState(null);
 
   const activeConfig = EXAM_CONFIGS[configKey];
 
+  useEffect(() => {
+    if (!serverMode) return;
+    let cancelled = false;
+    setServerLoading(true);
+    setServerError(null);
+    (async () => {
+      try {
+        const [subjectsRes, questionsRes] = await Promise.all([fetchSubjects(), fetchPublishedQuestions()]);
+        if (cancelled) return;
+        setServerSubjects(subjectsRes.data ?? []);
+        setServerQuestions(questionsRes.data ?? []);
+      } catch (err) {
+        if (!cancelled) setServerError(err.message || String(err));
+      } finally {
+        if (!cancelled) setServerLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [serverMode]);
+
+  const subjectName = useCallback(
+    (id) => (serverMode ? serverSubjects.find((s) => s.id === id)?.name || 'Subject' : SUBJECTS_MAP[id]?.name),
+    [serverMode, serverSubjects]
+  );
+
   const availablePool = useMemo(() => {
+    if (serverMode) return serverQuestions;
     const matching = QUESTIONS.filter((q) => selectedSubjects.includes(q.subjectId));
     return matching.length > 0 ? matching : QUESTIONS;
-  }, [selectedSubjects]);
+  }, [serverMode, serverQuestions, selectedSubjects]);
 
   const submitExam = useCallback(
-    (reason = 'manual') => {
-      const graded = gradeCbtAttempt(examQuestions, answers, SUBJECTS_MAP);
-      const record = {
-        id: `cbt-${Date.now()}`,
-        date: new Date().toISOString(),
-        configName: activeConfig.name,
-        reason,
-        ...graded,
-      };
-      setResult(record);
-      recordCbtAttempt({
-        id: record.id,
-        date: record.date,
-        configName: record.configName,
-        totalQuestions: record.totalQuestions,
-        estimatedScore400: record.estimatedScore400,
-        percentage: record.percentage,
-      });
-      setConfirmOpen(false);
-      setPhase('result');
+    async (reason = 'manual') => {
+      if (submitting) return;
+
+      // Demo Mode: local grading against the embedded starter keys.
+      if (!serverMode) {
+        const graded = gradeCbtAttempt(examQuestions, answers, SUBJECTS_MAP);
+        const record = {
+          id: `cbt-${Date.now()}`,
+          date: new Date().toISOString(),
+          configName: activeConfig.name,
+          reason,
+          ...graded,
+        };
+        setResult(record);
+        recordCbtAttempt({
+          id: record.id,
+          date: record.date,
+          configName: record.configName,
+          totalQuestions: record.totalQuestions,
+          estimatedScore400: record.estimatedScore400,
+          percentage: record.percentage,
+        });
+        setConfirmOpen(false);
+        setPhase('result');
+        return;
+      }
+
+      // Server Mode: grade-attempt Edge Function (secure keys, persisted results).
+      setSubmitting(true);
+      try {
+        const res = await submitCbtAttemptServer(serverAttemptId, answers);
+        const results = res.results ?? [];
+        const totalCorrect = results.filter((r) => r.is_correct).length;
+        const totalWrong = results.filter((r) => r.selected_label && !r.is_correct).length;
+        const totalUnanswered = examQuestions.length - results.filter((r) => r.selected_label).length;
+        const percentage = examQuestions.length ? Math.round((totalCorrect / examQuestions.length) * 100) : 0;
+        const breakdownArr = Object.entries(res.subjectBreakdown ?? {}).map(([sid, b]) => ({
+          subjectId: sid,
+          subjectName: subjectName(sid),
+          scaledScore: b.scaled,
+          correct: b.correct,
+          total: b.total,
+        }));
+        const reviewItems = results.map((r) => {
+          const q = examQuestions.find((x) => x.id === r.question_id);
+          return {
+            questionId: r.question_id,
+            subjectName: subjectName(q?.subjectId),
+            isCorrect: r.is_correct,
+            selectedLabel: r.selected_label,
+            correctLabel: r.correct_label,
+            questionText: q?.questionText || '',
+            explanation: r.explanation || '',
+          };
+        });
+        const record = {
+          id: serverAttemptId,
+          date: new Date().toISOString(),
+          configName: activeConfig.name,
+          reason,
+          estimatedScore400: res.totalScore,
+          totalCorrect,
+          totalWrong,
+          totalUnanswered,
+          percentage,
+          subjectBreakdown: breakdownArr,
+          reviewItems,
+        };
+        setResult(record);
+        recordCbtAttempt({
+          id: record.id,
+          date: record.date,
+          configName: record.configName,
+          totalQuestions: examQuestions.length,
+          estimatedScore400: record.estimatedScore400,
+          percentage: record.percentage,
+        });
+        setConfirmOpen(false);
+        setPhase('result');
+      } catch (err) {
+        notify(err.message || 'CBT grading failed — your answers were not submitted.', 'error');
+      } finally {
+        setSubmitting(false);
+      }
     },
-    [examQuestions, answers, activeConfig.name, recordCbtAttempt]
+    [submitting, serverMode, serverAttemptId, examQuestions, answers, activeConfig.name, recordCbtAttempt, notify, subjectName]
   );
 
   // Countdown timer with automatic submission on expiry
@@ -92,9 +195,9 @@ export default function CbtSimulatorPage() {
 
   const targetCap = configKey === 'quick' ? 16 : configKey === 'focused' ? 24 : availablePool.length;
 
-  const startExam = () => {
-    // Round-robin across selected subjects so all 4 chosen subjects appear in Quick/Focused drills
-    const groups = selectedSubjects
+  const startExam = async () => {
+    // Round-robin across subjects so all chosen subjects appear in Quick/Focused drills
+    const groups = (serverMode ? [] : selectedSubjects)
       .map((sid) => availablePool.filter((q) => q.subjectId === sid))
       .filter((g) => g.length > 0);
     const activeGroups = groups.length > 0 ? groups : [availablePool];
@@ -111,6 +214,25 @@ export default function CbtSimulatorPage() {
       if (!addedAny) break;
       round += 1;
     }
+
+    if (serverMode) {
+      setSubmitting(true);
+      try {
+        const subjectIds = Array.from(new Set(picked.map((q) => q.subjectId)));
+        const id = await createCbtAttempt({
+          subjectIds,
+          questionIds: picked.map((q) => q.id),
+          durationMinutes: activeConfig.durationMinutes,
+        });
+        setServerAttemptId(id);
+      } catch (err) {
+        notify(err.message || 'Could not create the CBT attempt.', 'error');
+        setSubmitting(false);
+        return;
+      }
+      setSubmitting(false);
+    }
+
     setExamQuestions(picked);
     setAnswers({});
     setFlagged({});
@@ -130,6 +252,25 @@ export default function CbtSimulatorPage() {
             Distraction-free exam console supporting countdown timer, flagging, keyboard shortcuts (<code>A–D</code>, <code>N/P</code>, <code>F</code>), and auto-submit.
           </p>
         </div>
+
+        {serverMode && serverLoading && (
+          <div className="surface-card flex items-center justify-center gap-2 p-8 text-sm text-[#506058]">
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading published question bank…
+          </div>
+        )}
+
+        {serverMode && serverError && (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+            <p className="font-bold">Could not load the question bank.</p>
+            <p className="mt-1">{serverError} — check that the schema is applied and you are signed in.</p>
+          </div>
+        )}
+
+        {serverMode && !serverLoading && !serverError && serverQuestions.length === 0 && (
+          <div className="rounded-lg border border-[#F2D59B] bg-[#FEF6E7] p-4 text-sm text-[#7C4C06]">
+            No published questions yet in the database — CBT sessions will unlock once the question bank is seeded.
+          </div>
+        )}
 
         <div className="surface-card p-6 space-y-5">
           <div>
@@ -154,17 +295,22 @@ export default function CbtSimulatorPage() {
 
           <div className="rounded-lg bg-[#F7F8F6] p-4 text-xs text-[#506058] space-y-1.5 border border-[#E2E7E3]">
             <p className="font-semibold text-[#111815]">Instructions & Honest Scope Notice</p>
-            <p>• This session serves <strong>{actualSessionCount}</strong> balanced questions (drawn from {availablePool.length} available Original MEENPrep questions across your selected subjects).</p>
+            <p>• This session serves <strong>{actualSessionCount}</strong> balanced questions {serverMode ? 'from the published MEENPrep question bank' : `(drawn from ${availablePool.length} available Original MEENPrep questions across your selected subjects)`}.</p>
             <p>• Submitting ends the exam immediately; the timer auto-submits at <code>00:00</code>.</p>
-            <p>• The /400 score estimate uses equal subject weighting and is NOT JAMB’s proprietary psychometric scaling.</p>
+            {serverMode ? (
+              <p>• Your attempt is graded server-side by the grade-attempt Edge Function — answer keys are never sent to your browser before submission.</p>
+            ) : (
+              <p>• The /400 score estimate uses equal subject weighting and is NOT JAMB’s proprietary psychometric scaling.</p>
+            )}
           </div>
 
           <button
             type="button"
             onClick={startExam}
-            className="w-full rounded-lg bg-[#0B5D3B] py-3 text-sm font-bold text-white hover:bg-[#094A2F]"
+            disabled={submitting || (serverMode && (serverLoading || !!serverError || serverQuestions.length === 0))}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0B5D3B] py-3 text-sm font-bold text-white hover:bg-[#094A2F] disabled:opacity-40"
           >
-            Start Timed CBT Examination
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />} Start Timed CBT Examination
           </button>
         </div>
       </div>
@@ -181,7 +327,7 @@ export default function CbtSimulatorPage() {
         {/* Focus Header Bar */}
         <div className="surface-card flex flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div>
-            <p className="text-xs font-bold text-[#0B5D3B]">{SUBJECTS_MAP[q.subjectId]?.name}</p>
+            <p className="text-xs font-bold text-[#0B5D3B]">{subjectName(q.subjectId)}</p>
             <p className="text-xs text-[#506058]">
               Question {currentIdx + 1} of {examQuestions.length} · Answered {answeredCount}/{examQuestions.length}
             </p>
@@ -220,6 +366,8 @@ export default function CbtSimulatorPage() {
                 <Flag className="h-3.5 w-3.5" /> {flagged[q.id] ? 'Flagged' : 'Flag for review'}
               </button>
             </div>
+
+            {q.passageText && <p className="mt-4 rounded-lg bg-[#F7F8F6] p-4 text-sm text-[#111815]">{q.passageText}</p>}
 
             <h2 className="mt-5 font-display text-lg font-bold text-[#111815]">{q.questionText}</h2>
 
@@ -316,8 +464,13 @@ export default function CbtSimulatorPage() {
                 <button type="button" onClick={() => setConfirmOpen(false)} className="rounded-lg border border-[#D7DDD9] px-4 py-2 text-xs font-semibold">
                   Continue Exam
                 </button>
-                <button type="button" onClick={() => submitExam('manual')} className="rounded-lg bg-[#0B5D3B] px-4 py-2 text-xs font-semibold text-white">
-                  Confirm Submit
+                <button
+                  type="button"
+                  onClick={() => submitExam('manual')}
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#0B5D3B] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                >
+                  {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Confirm Submit
                 </button>
               </div>
             </div>
