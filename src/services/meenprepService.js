@@ -152,13 +152,13 @@ export async function fetchUserStudyTasks() {
   if (!isSupabaseConfigured || !supabase) return { data: [], source: 'demo' };
   const { data, error } = await supabase
     .from('study_tasks')
-    .select('id, subject_id, title, day_of_week, duration_minutes, is_completed')
+    .select('id, subject_id, title, day_of_week, duration_minutes, is_completed, subjects(slug)')
     .order('created_at', { ascending: false });
   if (error) return { data: [], error: error.message, source: 'supabase' };
   return {
     data: (data ?? []).map((t) => ({
       id: t.id,
-      subjectId: t.subject_id,
+      subjectId: t.subjects?.slug || t.subject_id,
       title: t.title,
       day: t.day_of_week,
       minutes: t.duration_minutes,
@@ -172,13 +172,22 @@ export async function createStudyTask({ title, dayOfWeek, subjectId, durationMin
   if (!isSupabaseConfigured || !supabase) throw new Error('Study task sync requires Supabase.');
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Sign in required for study task sync.');
+  // The interface uses subject slugs, while the database stores UUIDs.
+  let databaseSubjectId = subjectId || null;
+  if (databaseSubjectId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(databaseSubjectId)) {
+    const { data: subject, error: subjectError } = await supabase
+      .from('subjects').select('id').eq('slug', databaseSubjectId).maybeSingle();
+    if (subjectError) throw subjectError;
+    if (!subject) throw new Error('This subject is not available in the connected database yet.');
+    databaseSubjectId = subject.id;
+  }
   const { data, error } = await supabase
     .from('study_tasks')
     .insert({
       user_id: user.id,
       title,
       day_of_week: dayOfWeek,
-      subject_id: subjectId,
+      subject_id: databaseSubjectId,
       duration_minutes: durationMinutes,
     })
     .select('id, subject_id, title, day_of_week, duration_minutes, is_completed')
@@ -186,7 +195,7 @@ export async function createStudyTask({ title, dayOfWeek, subjectId, durationMin
   if (error) throw error;
   return {
     id: data.id,
-    subjectId: data.subject_id,
+    subjectId: subjectId || data.subject_id,
     title: data.title,
     day: data.day_of_week,
     minutes: data.duration_minutes,
