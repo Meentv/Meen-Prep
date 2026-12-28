@@ -1,22 +1,33 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Bookmark, BookmarkCheck, ExternalLink, AlertCircle, Check, TriangleAlert, CircleDot } from 'lucide-react';
 import { SUBJECTS } from '../../data/subjects';
 import { useApp } from '../../contexts/AppContext';
 import { VerificationBadge } from '../../components/ui/Badges';
 import { WORKED_EXAMPLES, OFFICIAL_SYLLABUS_REFERENCES } from '../../data/workedExamples';
+import { loadLearningContent } from '../../services/learningContent';
 
 export default function SubjectsPage() {
   const { selectedSubjects, setSelectedSubjects, toggleBookmark, isBookmarked } = useApp();
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState(selectedSubjects[0] || 'english-language');
+  const [catalog, setCatalog] = useState(null);
+  const [contentError, setContentError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    loadLearningContent().then((data) => { if (!cancelled && data) setCatalog(data); })
+      .catch((e) => { if (!cancelled) setContentError(e.message); });
+    return () => { cancelled = true; };
+  }, []);
+  const subjects = catalog || SUBJECTS;
 
-  const filtered = SUBJECTS.filter(
+  const filtered = subjects.filter(
     (s) =>
       s.name.toLowerCase().includes(query.toLowerCase()) ||
       s.category.toLowerCase().includes(query.toLowerCase())
   );
-  const active = SUBJECTS.find((s) => s.id === activeId) || SUBJECTS[0];
+  const active = subjects.find((s) => s.id === activeId) || subjects[0];
+  if (!active) return <p className="surface-card p-5">No active subjects have been published yet.</p>;
 
   const handleToggleSubject = (id) => {
     if (id === 'english-language') return;
@@ -35,6 +46,7 @@ export default function SubjectsPage() {
           All 25 UTME subjects identified for 2027. Pick <strong>Use of English + 3 electives</strong> for your CBT profile.
         </p>
       </div>
+      {contentError && <p role="alert" className="text-sm text-red-700">Live content could not be loaded. Showing starter content. {contentError}</p>}
 
       <div className="rounded-lg border border-[#F2D59B] bg-[#FEF6E7] px-4 py-3 text-xs text-[#7C4C06] flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2">

@@ -1,0 +1,9 @@
+{
+  "name": "MEENPrep",
+  "short_name": "MEENPrep",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f7fc",
+  "theme_color": "#5947ae",
+  "icons": [{ "src": "/meenprep-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

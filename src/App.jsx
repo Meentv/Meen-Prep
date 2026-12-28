@@ -22,6 +22,8 @@ import { LoginPage, RegisterPage, ForgotPasswordPage } from './pages/public/Auth
 import StudentDashboard from './pages/student/StudentDashboard';
 import StudentOnboarding from './pages/student/StudentOnboarding';
 const PastQuestionsPage = lazy(() => import('./pages/student/PastQuestionsPage'));
+const FlashcardsPage = lazy(() => import('./pages/student/FlashcardsPage'));
+const PdfReaderPage = lazy(() => import('./pages/student/PdfReaderPage'));
 const SubjectsPage = lazy(() => import('./pages/student/SubjectsPage'));
 const PracticeEnginePage = lazy(() => import('./pages/student/PracticeEnginePage'));
 const CbtSimulatorPage = lazy(() => import('./pages/student/CbtSimulatorPage'));
@@ -39,10 +41,11 @@ const adminPage = (name) => lazy(() => import('./pages/admin/AdminPages').then((
 const AdminOverviewPage = adminPage('AdminOverviewPage');
 const AdminUsersPage = adminPage('AdminUsersPage');
 const AdminQuestionsPage = adminPage('AdminQuestionsPage');
-const AdminSyllabusPage = adminPage('AdminSyllabusPage');
-const AdminInstitutionsPage = adminPage('AdminInstitutionsPage');
-const AdminNewsPage = adminPage('AdminNewsPage');
-const AdminResourcesPage = adminPage('AdminResourcesPage');
+const ContentManager = lazy(() => import('./pages/admin/ContentManager'));
+const AdminSyllabusPage = () => <ContentManager initial="subjects" />;
+const AdminInstitutionsPage = () => <ContentManager initial="institutions" />;
+const AdminNewsPage = lazy(() => import('./pages/admin/NewsManager'));
+const AdminResourcesPage = () => <ContentManager initial="learning_resources" />;
 const AdminReportsPage = adminPage('AdminReportsPage');
 const AdminAuditPage = adminPage('AdminAuditPage');
 const AdminSettingsPage = adminPage('AdminSettingsPage');
@@ -77,6 +80,8 @@ export default function App() {
             <Route index element={<StudentDashboard />} />
             <Route path="setup" element={<StudentOnboarding />} />
             <Route path="past-questions" element={<PastQuestionsPage />} />
+            <Route path="flashcards" element={<FlashcardsPage />} />
+            <Route path="reader" element={<PdfReaderPage />} />
             <Route path="subjects" element={<SubjectsPage />} />
             <Route path="practice" element={<PracticeEnginePage />} />
             <Route path="cbt" element={<CbtSimulatorPage />} />

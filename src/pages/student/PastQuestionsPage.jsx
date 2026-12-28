@@ -10,6 +10,7 @@ export default function PastQuestionsPage() {
       <p className="home-eyebrow">Resource library</p>
       <h1 className="mt-1 text-2xl font-extrabold sm:text-4xl">Past-question resources</h1>
       <p className="home-muted mt-2 text-sm">Browse the subject resources from MySchoolGist. PDFs open on the publisher’s website.</p>
+      <a href="https://myschoolgist.com/nigeria/free-jamb-past-questions-available/" target="_blank" rel="noreferrer" className="home-text-link mt-2">Publisher’s resource index <ExternalLink className="h-3.5 w-3.5" /></a>
     </header>
     <label className="home-panel flex items-center gap-3 rounded-2xl px-4 py-3">
       <Search className="home-muted h-5 w-5 shrink-0" />

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, FileQuestion, Flame, Gauge, GraduationCap, Library, Play, SlidersHorizontal, Target, Timer } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, FileQuestion, FileText, Flame, Gauge, GraduationCap, Library, Layers3, Play, SlidersHorizontal, Target, Timer } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { SUBJECTS_MAP } from '../../data/subjects';
 import { readStudyPreferences } from '../../utils/studyPreferences';
@@ -81,7 +81,7 @@ export default function StudentDashboard() {
       <section className="home-panel rounded-3xl p-5 sm:p-6">
         <h2 className="text-lg font-bold">Quick access</h2>
         <div className="mt-3 space-y-1">
-          {[[ '/dashboard/cbt', FileQuestion, 'Timed CBT simulator'], ['/dashboard/past-questions', Library, 'Past-question resources'], ['/dashboard/checker', GraduationCap, 'Admission checker']].map(([to, Icon, label]) =>
+          {[[ '/dashboard/cbt', FileQuestion, 'Timed CBT simulator'], ['/dashboard/flashcards', Layers3, 'Flashcards'], ['/dashboard/reader', FileText, 'PDF reader'], ['/dashboard/past-questions', Library, 'Past-question resources'], ['/dashboard/checker', GraduationCap, 'Admission checker']].map(([to, Icon, label]) =>
             <Link key={to} to={to} className="hub-quick-link"><Icon className="h-4 w-4" /><span className="flex-1">{label}</span><ArrowRight className="h-4 w-4" /></Link>)}
         </div>
       </section>

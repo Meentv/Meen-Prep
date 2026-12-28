@@ -91,6 +91,12 @@ html[data-theme="dark"] .theme-control select { background: transparent; }
 html[data-theme="dark"] .public-hero { background: #192820; }
 html[data-theme="dark"] .hero-highlight { color: #bcb0ff; }
 .auth-intro { color: white; background: radial-gradient(ellipse at 100% 0%, #8877dc, transparent 48%), linear-gradient(145deg, #30245f, #5544a0); }
+.auth-form-panel .surface-card { border-radius: 1.5rem; border-color: #e1dfee; box-shadow: 0 14px 40px #30245f10; }
+.auth-form-panel input { min-height: 2.8rem; border-radius: .8rem; transition: border-color .18s, box-shadow .18s; }
+.auth-form-panel input:focus { border-color: #7562d4; box-shadow: 0 0 0 3px #7562d422; outline: none; }
+.auth-form-panel button[type="submit"] { min-height: 2.8rem; border-radius: .8rem; background: #5948b5; transition: background .18s, transform .18s; }
+.auth-form-panel button[type="submit"]:hover { background: #493a9d; transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .auth-form-panel input, .auth-form-panel button[type="submit"] { transition: none; } .auth-form-panel button[type="submit"]:hover { transform: none; } }
 .student-shell { background: #f6f5fb; color: #26243c; }
 .student-sidebar { background: #fff; border-color: #e4e1ef; }
 .student-sidebar a[class~="bg-[#ECF7F1]"] { background: #eeebff; color: #5948b5; }
@@ -191,6 +197,12 @@ html[data-theme="dark"] .hub-metrics { border-color: #39394f; }
 .onboarding-choice:hover, .home-subtle-link:hover { border-color: #8e7ee0; }
 html[data-theme="dark"] .student-shell { background: #151521; }
 html[data-theme="dark"] .workspace-breadcrumb, html[data-theme="dark"] .workspace-breadcrumb strong { color: #bcb0ff; }
+.flashcard { perspective: 1000px; }
+.flashcard-inner { display: grid; min-height: 180px; transform-style: preserve-3d; transition: transform .4s ease; }
+.flashcard.is-flipped .flashcard-inner { transform: rotateY(180deg); }
+.flashcard-face { grid-area: 1 / 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1rem; backface-visibility: hidden; padding: 1rem; }
+.flashcard-back { transform: rotateY(180deg); }
+@media (prefers-reduced-motion: reduce) { .flashcard-inner { transition: none; } }
 @media (prefers-reduced-motion: reduce) {
   .hub-emblem span { animation: none; }
   .student-sidebar nav a, .home-icon, .onboarding-choice, .home-subtle-link { transition: none; }

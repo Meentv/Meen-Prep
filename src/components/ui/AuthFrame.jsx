@@ -12,6 +12,6 @@ export default function AuthFrame({ children }) {
       </div>
       <div className="mt-6 flex flex-wrap gap-2"><span className="hero-pill"><BookOpen className="h-4 w-4" /> Revision notes</span><span className="hero-pill"><Target className="h-4 w-4" /> Score goals</span></div>
     </aside>
-    <div className="flex min-w-0 flex-col justify-center">{children}</div>
+    <div className="auth-form-panel flex min-w-0 flex-col justify-center">{children}</div>
   </div>;
 }
